@@ -12,6 +12,8 @@
  *   after   the query with documentScopeClause for a station, district and state token.
  * Reports DB time (median, p95) and rows returned (a pre-filter must still fill LIMIT). Prints no connection details.
  */
+import fs from "node:fs";
+import path from "node:path";
 import { Pool, type PoolClient } from "pg";
 import { runMigrations } from "../src/migrate-runner";
 import { vectorSearch } from "../src/retrieval/vector-search";
@@ -39,7 +41,37 @@ function quantile(xs: number[], q: number): number {
   return s[Math.min(s.length - 1, Math.floor(q * s.length))];
 }
 
-async function seed(pool: Pool): Promise<void> {
+/**
+ * Without pgvector (e.g. plain postgres:16) only the lexical path can be measured: the tables the lexical SQL reads,
+ * with the real migration 037 applied on top.
+ */
+async function minimalSchema(pool: Pool): Promise<void> {
+  await pool.query(`
+    CREATE TABLE workspace (workspace_id uuid PRIMARY KEY, name text NOT NULL, slug text NOT NULL UNIQUE);
+    CREATE TABLE document (
+      document_id uuid PRIMARY KEY DEFAULT gen_random_uuid(), workspace_id uuid NOT NULL REFERENCES workspace,
+      title text NOT NULL, file_name text NOT NULL, mime_type text NOT NULL, file_size_bytes bigint NOT NULL,
+      file_path text NOT NULL, sha256 text NOT NULL, status text NOT NULL DEFAULT 'UPLOADED',
+      metadata jsonb NOT NULL DEFAULT '{}', case_reference text, fir_number text, station_code text, category text);
+    CREATE TABLE chunk (
+      chunk_id uuid PRIMARY KEY DEFAULT gen_random_uuid(), document_id uuid NOT NULL REFERENCES document,
+      workspace_id uuid NOT NULL, chunk_index int NOT NULL, content text NOT NULL, token_count int NOT NULL,
+      chunk_type text NOT NULL DEFAULT 'NARRATIVE', page_start int, heading_path text, metadata jsonb NOT NULL DEFAULT '{}',
+      legal_metadata jsonb NOT NULL DEFAULT '{}', paragraph_number text, section_label text, anchor_confidence numeric,
+      fts_vector tsvector GENERATED ALWAYS AS (to_tsvector('english', content)) STORED);
+    CREATE INDEX ON chunk USING gin (fts_vector);
+    CREATE INDEX ON chunk (document_id);
+    CREATE TABLE judgment_metadata (
+      document_id uuid PRIMARY KEY, canonical_judgment_id text, court_code text, court_name text, decision_date date,
+      judgment_year int, neutral_citation text, reporter_citations text[], cnr text, case_number text,
+      appeal_posture text, applicable_legal_regime text, source_uri text, source_path text, source_bucket text,
+      ocr_confidence numeric, paragraph_anchor_confidence numeric, metadata_confidence numeric,
+      sensitive_data_flags text[], redaction_status text);
+  `);
+  await pool.query(fs.readFileSync(path.join(__dirname, "../src/migrations/037_split_corpus_scope.sql"), "utf8"));
+}
+
+async function seed(pool: Pool, withVector: boolean): Promise<void> {
   await pool.query("INSERT INTO workspace (workspace_id, name, slug) VALUES ($1, 'bench', 'bench') ON CONFLICT DO NOTHING", [WS]);
   const nodes: Array<string | null> = [];
   for (let i = 0; i < DOCS_REFERENCE; i++) nodes.push(null);
@@ -54,12 +86,12 @@ async function seed(pool: Pool): Promise<void> {
     [WS, nodes],
   );
   await pool.query(
-    `INSERT INTO chunk (document_id, workspace_id, chunk_index, content, token_count, embedding)
+    `INSERT INTO chunk (document_id, workspace_id, chunk_index, content, token_count${withVector ? ", embedding" : ""})
      SELECT d.document_id, d.workspace_id, k,
             (SELECT string_agg(($3::text[])[1 + floor(random() * array_length($3::text[], 1))::int], ' ')
                FROM generate_series(1, 40 + (d.document_id::text <> '')::int * k)),
-            40,
-            (SELECT array_agg(random() - 0.5)::vector FROM generate_series(1, 1536 + 0 * k))
+            40
+            ${withVector ? ", (SELECT array_agg(random() - 0.5)::vector FROM generate_series(1, 1536 + 0 * k))" : ""}
      FROM document d CROSS JOIN generate_series(1, $2::int) AS k
      WHERE d.workspace_id = $1`,
     [WS, CHUNKS_PER_DOC, WORDS],
@@ -92,18 +124,25 @@ async function main(): Promise<void> {
   await admin.query(`CREATE DATABASE ${db}`);
   const pool = new Pool({ connectionString: `${BASE}/${db}`, max: 2 });
   try {
-    const silence = process.stdout.write.bind(process.stdout);
-    process.stdout.write = (() => true) as typeof process.stdout.write;
-    try {
-      await runMigrations(pool);
-    } finally {
-      process.stdout.write = silence;
+    const avail = await pool.query("SELECT 1 FROM pg_available_extensions WHERE name = 'vector'");
+    const withVector = avail.rows.length > 0;
+    if (withVector) {
+      const silence = process.stdout.write.bind(process.stdout);
+      process.stdout.write = (() => true) as typeof process.stdout.write;
+      try {
+        await runMigrations(pool);
+      } finally {
+        process.stdout.write = silence;
+      }
+    } else {
+      out("# pgvector not available on this server: lexical path only (minimal schema + migration 037)");
+      await minimalSchema(pool);
     }
-    await seed(pool);
+    await seed(pool, withVector);
     const counts = await pool.query("SELECT corpus_class, count(*)::int AS n FROM document GROUP BY 1 ORDER BY 1");
     const chunks = await pool.query("SELECT count(*)::int AS n FROM chunk");
     const version = await pool.query("SELECT extversion FROM pg_extension WHERE extname = 'vector'");
-    out(`# corpus: ${counts.rows.map((r) => `${r.n} ${r.corpus_class}`).join(", ")} documents; ${chunks.rows[0].n} chunks; pgvector ${version.rows[0]?.extversion}`);
+    out(`# corpus: ${counts.rows.map((r) => `${r.n} ${r.corpus_class}`).join(", ")} documents; ${chunks.rows[0].n} chunks; pgvector ${version.rows[0]?.extversion ?? "absent"}`);
 
     const embed = { llmEmbed: async () => ({ embeddings: [Array.from({ length: 1536 }, () => Math.random() - 0.5)] }) } as never;
     const scopes: Array<[string, Mode, string[]]> = [
@@ -112,14 +151,15 @@ async function main(): Promise<void> {
       ["district ap.d01", "after", ["ap.d01"]],
       ["state ap", "after", ["ap"]],
     ];
-    for (const iterative of ["off", "strict_order"]) {
+    for (const iterative of withVector ? ["off", "strict_order"] : ["n/a"]) {
       const client = await pool.connect();
       try {
-        await client.query(`SET hnsw.iterative_scan = ${iterative}`);
+        if (withVector) await client.query(`SET hnsw.iterative_scan = ${iterative}`);
         out(`\n# hnsw.iterative_scan = ${iterative}`);
         out("path     scope                        median_ms  p95_ms  rows_min/avg (LIMIT 20)");
         for (const path of ["vector", "lexical"] as const) {
-          if (path === "lexical" && iterative !== "off") continue;
+          if (path === "lexical" && iterative === "strict_order") continue;
+          if (path === "vector" && !withVector) continue;
           for (const [label, mode, nodes] of scopes) {
             const samples: number[] = [];
             const rows: number[] = [];
