@@ -92,7 +92,7 @@ export { createApp } from "./app-builder";
 export type { AppBuilderConfig, SwaggerTag } from "./app-builder";
 
 // DB
-export { createPool } from "./db";
+export { createPool, hardenPool } from "./db";
 export type { CreatePoolConfig } from "./db";
 
 // Testing

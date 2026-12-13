@@ -13,6 +13,7 @@ import {
   logInfo,
   logWarn,
   logError,
+  hardenPool,
 } from "@puda/api-core";
 import { runMigrations } from "./migrate-runner";
 import { initTelemetry, registerRequestTracing, shutdownTelemetry } from "./telemetry/otel";
@@ -252,9 +253,9 @@ async function main() {
 
   // An idle client dropped by the server (database restart/outage) must not crash the process: /ready reports 503
   // while the database is away and the pool reconnects when it returns (CF-HEALTH).
-  pool.on("error", (err) => {
-    logWarn("Idle database client error", { error: err instanceof Error ? err.message : String(err) });
-  });
+  // Idle and checked-out clients alike: a database outage must not crash the process; /ready reports 503 while the
+  // database is away and the pool reconnects when it returns (CF-HEALTH).
+  hardenPool(pool, logWarn);
 
   // R-P6-4: the split-corpus scope is a WHERE pre-filter on the pgvector query. With a selective filter a plain HNSW
   // scan stops after ef_search candidates and can return fewer than LIMIT rows; pgvector >= 0.8 iterative scans keep
