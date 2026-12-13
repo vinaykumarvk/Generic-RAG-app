@@ -6,6 +6,7 @@ import logging
 import traceback
 from .db import get_connection, get_cursor
 from .config import config
+from .telemetry import continue_trace, job_span, record_job_error
 from .pipeline.validator import validate_document
 from .pipeline.normalizer import normalize_document
 from .pipeline.chunker import chunk_document
@@ -169,105 +170,108 @@ def poll_once():
 
             conn.commit()
 
-    # Process outside the lock
-    try:
-        handler = STEP_HANDLERS.get(step)
-        if not handler:
-            raise NonRetryableJobError(f"Unknown step: {step}")
+    # Process outside the lock, continuing the trace of the request that enqueued the job (D-P6-7)
+    with job_span(job_metadata, step, job_id, doc_id):
+        try:
+            handler = STEP_HANDLERS.get(step)
+            if not handler:
+                raise NonRetryableJobError(f"Unknown step: {step}")
 
-        handler(doc_id, workspace_id)
+            handler(doc_id, workspace_id)
 
-        with get_connection() as conn:
-            with get_cursor(conn) as cur:
-                # Mark job completed
-                cur.execute("""
-                    UPDATE ingestion_job
-                    SET status = 'COMPLETED',
-                        progress = 100,
-                        completed_at = now(),
-                        locked_until = NULL,
-                        failure_category = NULL,
-                        updated_at = now()
-                    WHERE job_id = %s
-                """, (job_id,))
-
-                transition = STEP_TRANSITIONS.get(step)
-                if transition:
-                    next_step = transition[0]
-                    completion_doc_status = transition[2]
-
-                    # If SPLIT step completed and the splitter set SPLIT_COMPLETE,
-                    # the parent doc should not proceed — children handle their own pipeline.
-                    if step == "SPLIT":
-                        cur.execute("SELECT status FROM document WHERE document_id = %s", (doc_id,))
-                        doc_row = cur.fetchone()
-                        if doc_row and doc_row["status"] == "SPLIT_COMPLETE":
-                            logger.info("Document %s was split; skipping NORMALIZE for parent", doc_id)
-                            conn.commit()
-                            return True
-
-                    # Reflect the completed step. The next step is only marked active once claimed.
-                    cur.execute("UPDATE document SET status = %s, updated_at = now() WHERE document_id = %s",
-                               (completion_doc_status, doc_id))
-
-                    # Create next job if there's a next step (propagate metadata for chunking_strategy etc.)
-                    metadata_json = json.dumps(job_metadata) if job_metadata else "{}"
-                    if next_step:
-                        cur.execute("""
-                            INSERT INTO ingestion_job (document_id, workspace_id, step, status, metadata)
-                            VALUES (%s, %s, %s, 'PENDING', %s)
-                        """, (doc_id, workspace_id, next_step, metadata_json))
-                    elif step == "EMBED" and _kg_extraction_enabled(cur):
-                        cur.execute("""
-                            INSERT INTO ingestion_job (document_id, workspace_id, step, status, metadata)
-                            VALUES (%s, %s, 'KG_EXTRACT', 'PENDING', %s)
-                        """, (doc_id, workspace_id, metadata_json))
-
-                conn.commit()
-
-        logger.info(f"Job {job_id} completed: step={step}")
-        return True
-
-    except Exception as e:
-        logger.error(f"Job {job_id} failed: {e}\n{traceback.format_exc()}")
-
-        with get_connection() as conn:
-            with get_cursor(conn) as cur:
-                max_attempts = int(job.get("max_attempts") or config.MAX_RETRIES)
-                message = _truncate_error(e)
-                category = _failure_category(e)
-                should_dead_letter = isinstance(e, NonRetryableJobError) or attempt >= max_attempts
-
-                if should_dead_letter:
-                    terminal_category = category if isinstance(e, NonRetryableJobError) else "max_attempts_exceeded"
+            with get_connection() as conn:
+                with get_cursor(conn) as cur:
+                    # Mark job completed
                     cur.execute("""
                         UPDATE ingestion_job
-                        SET status = 'DEAD_LETTER',
-                            error_message = %s,
-                            failure_category = %s,
+                        SET status = 'COMPLETED',
+                            progress = 100,
+                            completed_at = now(),
                             locked_until = NULL,
-                            dead_lettered_at = now(),
+                            failure_category = NULL,
                             updated_at = now()
                         WHERE job_id = %s
-                    """, (message, terminal_category, job_id))
-                    cur.execute("""
-                        UPDATE document SET status = 'FAILED', error_message = %s, updated_at = now()
-                        WHERE document_id = %s
-                    """, (message, doc_id))
-                else:
-                    backoff_seconds = 2 ** attempt * 5
-                    cur.execute("""
-                        UPDATE ingestion_job
-                        SET status = 'RETRYING',
-                            error_message = %s,
-                            failure_category = %s,
-                            updated_at = now(),
-                            locked_until = now() + make_interval(secs => %s)
-                        WHERE job_id = %s
-                    """, (message, category, backoff_seconds, job_id))
-                conn.commit()
+                    """, (job_id,))
 
-        return True
+                    transition = STEP_TRANSITIONS.get(step)
+                    if transition:
+                        next_step = transition[0]
+                        completion_doc_status = transition[2]
+
+                        # If SPLIT step completed and the splitter set SPLIT_COMPLETE,
+                        # the parent doc should not proceed — children handle their own pipeline.
+                        if step == "SPLIT":
+                            cur.execute("SELECT status FROM document WHERE document_id = %s", (doc_id,))
+                            doc_row = cur.fetchone()
+                            if doc_row and doc_row["status"] == "SPLIT_COMPLETE":
+                                logger.info("Document %s was split; skipping NORMALIZE for parent", doc_id)
+                                conn.commit()
+                                return True
+
+                        # Reflect the completed step. The next step is only marked active once claimed.
+                        cur.execute("UPDATE document SET status = %s, updated_at = now() WHERE document_id = %s",
+                                   (completion_doc_status, doc_id))
+
+                        # Create next job if there's a next step (propagate metadata for chunking_strategy etc.)
+                        next_metadata = continue_trace(job_metadata)
+                        metadata_json = json.dumps(next_metadata) if next_metadata else "{}"
+                        if next_step:
+                            cur.execute("""
+                                INSERT INTO ingestion_job (document_id, workspace_id, step, status, metadata)
+                                VALUES (%s, %s, %s, 'PENDING', %s)
+                            """, (doc_id, workspace_id, next_step, metadata_json))
+                        elif step == "EMBED" and _kg_extraction_enabled(cur):
+                            cur.execute("""
+                                INSERT INTO ingestion_job (document_id, workspace_id, step, status, metadata)
+                                VALUES (%s, %s, 'KG_EXTRACT', 'PENDING', %s)
+                            """, (doc_id, workspace_id, metadata_json))
+
+                    conn.commit()
+
+            logger.info(f"Job {job_id} completed: step={step}")
+            return True
+
+        except Exception as e:
+            logger.error(f"Job {job_id} failed: {e}\n{traceback.format_exc()}")
+            record_job_error(e)
+
+            with get_connection() as conn:
+                with get_cursor(conn) as cur:
+                    max_attempts = int(job.get("max_attempts") or config.MAX_RETRIES)
+                    message = _truncate_error(e)
+                    category = _failure_category(e)
+                    should_dead_letter = isinstance(e, NonRetryableJobError) or attempt >= max_attempts
+
+                    if should_dead_letter:
+                        terminal_category = category if isinstance(e, NonRetryableJobError) else "max_attempts_exceeded"
+                        cur.execute("""
+                            UPDATE ingestion_job
+                            SET status = 'DEAD_LETTER',
+                                error_message = %s,
+                                failure_category = %s,
+                                locked_until = NULL,
+                                dead_lettered_at = now(),
+                                updated_at = now()
+                            WHERE job_id = %s
+                        """, (message, terminal_category, job_id))
+                        cur.execute("""
+                            UPDATE document SET status = 'FAILED', error_message = %s, updated_at = now()
+                            WHERE document_id = %s
+                        """, (message, doc_id))
+                    else:
+                        backoff_seconds = 2 ** attempt * 5
+                        cur.execute("""
+                            UPDATE ingestion_job
+                            SET status = 'RETRYING',
+                                error_message = %s,
+                                failure_category = %s,
+                                updated_at = now(),
+                                locked_until = now() + make_interval(secs => %s)
+                            WHERE job_id = %s
+                        """, (message, category, backoff_seconds, job_id))
+                    conn.commit()
+
+            return True
 
 
 def run_poller(worker_name: str = "job-poller"):

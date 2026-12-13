@@ -349,3 +349,33 @@ describe("vectorSearch", () => {
     });
   });
 });
+
+describe("vectorSearch split-corpus scope (D-P6-7)", () => {
+  it("pre-filters candidate chunks by the token scope inside the pgvector query", async () => {
+    const queryFn = createMockQueryFn();
+    const llmProvider = createMockLlmProvider();
+    queryFn.mockResolvedValueOnce({ rows: [], rowCount: 0 });
+
+    await vectorSearch({ queryFn, llmProvider }, "ws-1", "test query", 10, { documentIds: ["doc-a"] }, ["ap.d01"]);
+
+    const [sql, params] = queryFn.mock.calls[0];
+    expect(sql).toContain("c.document_id = ANY($4)");
+    expect(sql).toContain("(d.corpus_class = 'reference' OR d.node_path = ANY($5::text[]) OR d.node_path LIKE ANY($6::text[]))");
+    expect(params[4]).toEqual(["ap.d01"]);
+    expect(params[5]).toEqual(["ap.d01.%"]);
+    // a pre-filter: the predicate sits in WHERE, before the similarity ORDER BY / LIMIT
+    expect(sql.indexOf("d.corpus_class")).toBeLessThan(sql.indexOf("ORDER BY"));
+  });
+
+  it("without a scope returns reference documents only", async () => {
+    const queryFn = createMockQueryFn();
+    const llmProvider = createMockLlmProvider();
+    queryFn.mockResolvedValueOnce({ rows: [], rowCount: 0 });
+
+    await vectorSearch({ queryFn, llmProvider }, "ws-1", "test query", 10);
+
+    const [sql, params] = queryFn.mock.calls[0];
+    expect(sql).toContain("AND (d.corpus_class = 'reference')");
+    expect(params).toHaveLength(3);
+  });
+});

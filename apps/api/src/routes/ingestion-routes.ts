@@ -6,6 +6,8 @@
 import { FastifyInstance } from "fastify";
 import { send400, send404 } from "@puda/api-core";
 import type { QueryFn, GetClientFn } from "@puda/api-core";
+import { documentScopeClause, scopeNodesOf } from "../scope/document-scope";
+import { withJobTrace } from "../telemetry/job-trace";
 
 export function createIngestionRoutes(app: FastifyInstance, deps: { queryFn: QueryFn; getClient: GetClientFn }) {
   const { queryFn } = deps;
@@ -74,8 +76,9 @@ export function createIngestionRoutes(app: FastifyInstance, deps: { queryFn: Que
         return send400(reply, "reprocess_reason is required");
       }
 
-      let whereClause = "workspace_id = $1 AND status != 'DELETED'";
       const params: unknown[] = [wid];
+      // Split-corpus scope (D-P6-7): a batch reprocess only touches documents this caller may see.
+      let whereClause = `workspace_id = $1 AND status != 'DELETED' AND ${documentScopeClause("", scopeNodesOf(request), params)}`;
 
       if (failed_only) {
         whereClause += " AND status = 'FAILED'";
@@ -126,7 +129,7 @@ export function createIngestionRoutes(app: FastifyInstance, deps: { queryFn: Que
         for (const docId of docIds) {
           await client.query(
             "INSERT INTO ingestion_job (document_id, workspace_id, step, status, metadata) VALUES ($1, $2, 'VALIDATE', 'PENDING', $3)",
-            [docId, wid, JSON.stringify({ reprocess_reason })]
+            [docId, wid, JSON.stringify(withJobTrace({ reprocess_reason }))]
           );
         }
 

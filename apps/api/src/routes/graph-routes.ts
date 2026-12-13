@@ -6,6 +6,7 @@ import { FastifyInstance } from "fastify";
 import { send404, sendError, logError } from "@puda/api-core";
 import type { QueryFn, LlmProvider } from "@puda/api-core";
 import { invalidateCache } from "../retrieval/cache";
+import { documentScopeClause, documentRefScopeClause, graphNodeScopeClause, scopeNodesOf } from "../scope/document-scope";
 
 export interface GraphRouteDeps {
   queryFn: QueryFn;
@@ -26,9 +27,10 @@ export function createGraphRoutes(app: FastifyInstance, deps: GraphRouteDeps) {
         const limit = Math.min(100, Math.max(1, parseInt(request.query.limit || "50", 10)));
         const offset = (page - 1) * limit;
 
-        let whereClause = "workspace_id = $1";
-        let orderBy = "source_count DESC, name";
         const params: unknown[] = [wid];
+        // Split-corpus scope (D-P6-7): a node known only from out-of-scope case documents is not listed.
+        let whereClause = `workspace_id = $1 AND ${graphNodeScopeClause("graph_node.node_id", scopeNodesOf(request), params)}`;
+        let orderBy = "source_count DESC, name";
 
         if (type) {
           params.push(type);
@@ -86,11 +88,17 @@ export function createGraphRoutes(app: FastifyInstance, deps: GraphRouteDeps) {
       try {
         const { wid, id } = request.params;
 
+        const scopeNodes = scopeNodesOf(request);
+        const nodeParams: unknown[] = [id, wid];
+        const nodeScope = graphNodeScopeClause("gn.node_id", scopeNodes, nodeParams);
         const nodeResult = await queryFn(
-          "SELECT * FROM graph_node WHERE node_id = $1 AND workspace_id = $2",
-          [id, wid]
+          `SELECT * FROM graph_node gn WHERE gn.node_id = $1 AND gn.workspace_id = $2 AND ${nodeScope}`,
+          nodeParams
         );
         if (nodeResult.rows.length === 0) return send404(reply, "Node not found");
+
+        const edgeParams: unknown[] = [wid, id];
+        const edgeScope = documentScopeClause("d", scopeNodes, edgeParams);
 
         const edgesResult = await queryFn(
           `SELECT e.edge_id, e.edge_type, e.weight, e.label,
@@ -102,8 +110,9 @@ export function createGraphRoutes(app: FastifyInstance, deps: GraphRouteDeps) {
            JOIN graph_node n2 ON n2.node_id = e.target_node_id
            LEFT JOIN document d ON d.document_id = e.document_id
            WHERE e.workspace_id = $1 AND (e.source_node_id = $2 OR e.target_node_id = $2)
+             AND (e.document_id IS NULL OR ${edgeScope})
            ORDER BY e.weight DESC`,
-          [wid, id]
+          edgeParams
         );
 
         return { ...nodeResult.rows[0], edges: edgesResult.rows };
@@ -124,6 +133,7 @@ export function createGraphRoutes(app: FastifyInstance, deps: GraphRouteDeps) {
         const hops = Math.min(3, Math.max(1, parseInt(request.query.hops || "1", 10)));
         const limit = Math.min(200, Math.max(10, parseInt(request.query.limit || "100", 10)));
 
+        const scopeNodes = scopeNodesOf(request);
         const visitedNodes = new Set<string>();
         const allNodes: Array<{ node_id: string; name: string; node_type: string; subtype?: string; description: string }> = [];
         const allEdges: Array<{ source: string; target: string; edge_type: string; weight: number }> = [];
@@ -131,10 +141,12 @@ export function createGraphRoutes(app: FastifyInstance, deps: GraphRouteDeps) {
 
         for (let hop = 0; hop <= hops && frontier.length > 0; hop++) {
           // Get nodes in frontier
+          const nodeParams: unknown[] = [wid, frontier];
+          const nodeScope = graphNodeScopeClause("gn.node_id", scopeNodes, nodeParams);
           const nodesResult = await queryFn(
-            `SELECT node_id, name, node_type, subtype, description FROM graph_node
-             WHERE workspace_id = $1 AND node_id = ANY($2)`,
-            [wid, frontier]
+            `SELECT gn.node_id, gn.name, gn.node_type, gn.subtype, gn.description FROM graph_node gn
+             WHERE gn.workspace_id = $1 AND gn.node_id = ANY($2) AND ${nodeScope}`,
+            nodeParams
           );
 
           for (const node of nodesResult.rows) {
@@ -147,12 +159,15 @@ export function createGraphRoutes(app: FastifyInstance, deps: GraphRouteDeps) {
           if (hop === hops) break;
 
           // Get edges from frontier
+          const edgeParams: unknown[] = [wid, frontier, limit];
+          const edgeScope = documentRefScopeClause("ge.document_id", scopeNodes, edgeParams);
           const edgesResult = await queryFn(
-            `SELECT source_node_id as source, target_node_id as target, edge_type, weight
-             FROM graph_edge
-             WHERE workspace_id = $1 AND (source_node_id = ANY($2) OR target_node_id = ANY($2))
+            `SELECT ge.source_node_id as source, ge.target_node_id as target, ge.edge_type, ge.weight
+             FROM graph_edge ge
+             WHERE ge.workspace_id = $1 AND (ge.source_node_id = ANY($2) OR ge.target_node_id = ANY($2))
+               AND ${edgeScope}
              LIMIT $3`,
-            [wid, frontier, limit]
+            edgeParams
           );
 
           const nextFrontier = new Set<string>();
@@ -223,6 +238,22 @@ export function createGraphRoutes(app: FastifyInstance, deps: GraphRouteDeps) {
     async (request, reply) => {
       try {
         const { wid } = request.params;
+        // Split-corpus scope (D-P6-7): graph analytics count only nodes and edges this caller may see.
+        const scopeNodes = scopeNodesOf(request);
+        const scoped = () => {
+          const params: unknown[] = [wid];
+          return {
+            params,
+            node: (col: string) => graphNodeScopeClause(col, scopeNodes, params),
+            edge: (col: string) => documentRefScopeClause(col, scopeNodes, params),
+          };
+        };
+        const qNodeCount = scoped();
+        const qEdgeCount = scoped();
+        const qTypes = scoped();
+        const qSubtypes = scoped();
+        const qEdgeTypes = scoped();
+        const qConnected = scoped();
 
         const [
           nodeCountResult,
@@ -232,41 +263,47 @@ export function createGraphRoutes(app: FastifyInstance, deps: GraphRouteDeps) {
           edgeTypeCountsResult,
           mostConnectedResult,
         ] = await Promise.all([
-          queryFn("SELECT count(*) FROM graph_node WHERE workspace_id = $1", [wid]),
-          queryFn("SELECT count(*) FROM graph_edge WHERE workspace_id = $1", [wid]),
+          queryFn(`SELECT count(*) FROM graph_node gn WHERE gn.workspace_id = $1 AND ${qNodeCount.node("gn.node_id")}`, qNodeCount.params),
+          queryFn(`SELECT count(*) FROM graph_edge ge WHERE ge.workspace_id = $1 AND ${qEdgeCount.edge("ge.document_id")}`, qEdgeCount.params),
           queryFn(
-            "SELECT node_type, count(*) as count FROM graph_node WHERE workspace_id = $1 GROUP BY node_type ORDER BY count DESC",
-            [wid]
+            `SELECT gn.node_type, count(*) as count FROM graph_node gn
+             WHERE gn.workspace_id = $1 AND ${qTypes.node("gn.node_id")}
+             GROUP BY gn.node_type ORDER BY count DESC`,
+            qTypes.params
           ),
           queryFn(
-            `SELECT node_type, subtype, count(*) as count FROM graph_node
-             WHERE workspace_id = $1 AND subtype IS NOT NULL
-             GROUP BY node_type, subtype ORDER BY count DESC`,
-            [wid]
+            `SELECT gn.node_type, gn.subtype, count(*) as count FROM graph_node gn
+             WHERE gn.workspace_id = $1 AND gn.subtype IS NOT NULL AND ${qSubtypes.node("gn.node_id")}
+             GROUP BY gn.node_type, gn.subtype ORDER BY count DESC`,
+            qSubtypes.params
           ),
           // Gap #56: Edge type distribution
           queryFn(
-            `SELECT edge_type, count(*)::int as count
-             FROM graph_edge WHERE workspace_id = $1
-             GROUP BY edge_type ORDER BY count DESC`,
-            [wid]
+            `SELECT ge.edge_type, count(*)::int as count
+             FROM graph_edge ge WHERE ge.workspace_id = $1 AND ${qEdgeTypes.edge("ge.document_id")}
+             GROUP BY ge.edge_type ORDER BY count DESC`,
+            qEdgeTypes.params
           ),
           // Gap #56: Top 10 most connected nodes (highest degree)
           queryFn(
-            `SELECT n.node_id, n.name, n.node_type, deg.degree::int
+            `WITH visible_edge AS (
+               SELECT ge.source_node_id, ge.target_node_id FROM graph_edge ge
+               WHERE ge.workspace_id = $1 AND ${qConnected.edge("ge.document_id")}
+             )
+             SELECT n.node_id, n.name, n.node_type, deg.degree::int
              FROM (
                SELECT node_id, count(*) as degree FROM (
-                 SELECT source_node_id as node_id FROM graph_edge WHERE workspace_id = $1
+                 SELECT source_node_id as node_id FROM visible_edge
                  UNION ALL
-                 SELECT target_node_id as node_id FROM graph_edge WHERE workspace_id = $1
+                 SELECT target_node_id as node_id FROM visible_edge
                ) edges
                GROUP BY node_id
-               ORDER BY degree DESC
-               LIMIT 10
              ) deg
              JOIN graph_node n ON n.node_id = deg.node_id
-             ORDER BY deg.degree DESC`,
-            [wid]
+             WHERE ${qConnected.node("n.node_id")}
+             ORDER BY deg.degree DESC
+             LIMIT 10`,
+            qConnected.params
           ),
         ]);
 

@@ -5,6 +5,7 @@
 
 import type { QueryFn, LlmProvider } from "@puda/api-core";
 import { logWarn } from "@puda/api-core";
+import { documentScopeClause, documentRefScopeClause, graphNodeScopeClause } from "../scope/document-scope";
 
 export interface GraphContextResult {
   nodes: Array<{ node_id: string; name: string; node_type: string; subtype?: string; description: string }>;
@@ -45,6 +46,8 @@ export async function graphContextLookup(
   query: string,
   entities: Array<{ name: string; type: string }>,
   hops: number,
+  /** The token's scope.nodes (D-P6-7); default none = reference documents only. */
+  scopeNodes: readonly string[] = [],
 ): Promise<{ result: GraphContextResult; latencyMs: number }> {
   const start = Date.now();
 
@@ -73,14 +76,17 @@ export async function graphContextLookup(
 
   if (queryEmbedding?.embeddings.length) {
     const vecStr = "[" + queryEmbedding.embeddings[0].join(",") + "]";
+    const semParams: unknown[] = [vecStr, workspaceId];
+    const semScope = graphNodeScopeClause("gn.node_id", scopeNodes, semParams);
     const semanticNodes = await deps.queryFn(
-      `SELECT node_id, name, node_type, subtype, description,
-              1 - (description_embedding <=> $1::vector) as similarity
-       FROM graph_node
-       WHERE workspace_id = $2 AND description_embedding IS NOT NULL
-       ORDER BY description_embedding <=> $1::vector
+      `SELECT gn.node_id, gn.name, gn.node_type, gn.subtype, gn.description,
+              1 - (gn.description_embedding <=> $1::vector) as similarity
+       FROM graph_node gn
+       WHERE gn.workspace_id = $2 AND gn.description_embedding IS NOT NULL
+         AND ${semScope}
+       ORDER BY gn.description_embedding <=> $1::vector
        LIMIT 10`,
-      [vecStr, workspaceId]
+      semParams
     );
     for (const n of semanticNodes.rows) {
       if (n.similarity > 0.3) {
@@ -92,13 +98,16 @@ export async function graphContextLookup(
   // 2. Entity name matching via trigram (batched to avoid N+1)
   if (entities.length > 0) {
     const entityNames = entities.map((e) => e.name.toLowerCase());
+    const nameParams: unknown[] = [workspaceId, entityNames];
+    const nameScope = graphNodeScopeClause("gn.node_id", scopeNodes, nameParams);
     const nameMatches = await deps.queryFn(
-      `SELECT DISTINCT ON (node_id) node_id, name, node_type, subtype, description
-       FROM graph_node, unnest($2::text[]) AS entity_name
-       WHERE workspace_id = $1 AND similarity(normalized_name, entity_name) > 0.3
-       ORDER BY node_id, similarity(normalized_name, entity_name) DESC
+      `SELECT DISTINCT ON (gn.node_id) gn.node_id, gn.name, gn.node_type, gn.subtype, gn.description
+       FROM graph_node gn, unnest($2::text[]) AS entity_name
+       WHERE gn.workspace_id = $1 AND similarity(gn.normalized_name, entity_name) > 0.3
+         AND ${nameScope}
+       ORDER BY gn.node_id, similarity(gn.normalized_name, entity_name) DESC
        LIMIT 25`,
-      [workspaceId, entityNames]
+      nameParams
     );
     for (const n of nameMatches.rows) {
       if (!discoveredNodes.find((d) => d.node_id === n.node_id)) {
@@ -121,7 +130,9 @@ export async function graphContextLookup(
 
   for (let hop = 0; hop < hops; hop++) {
     const currentIds = Array.from(nodeIds);
-    // FR-012: Filter edges with confidence < 0.55, only from ACTIVE documents
+    // FR-012: Filter edges with confidence < 0.55, only from ACTIVE documents in the caller's scope (D-P6-7)
+    const edgeParams: unknown[] = [workspaceId, currentIds];
+    const edgeScope = documentScopeClause("d", scopeNodes, edgeParams);
     const edgeResult = await deps.queryFn(
       `SELECT e.source_node_id as source, e.target_node_id as target, e.edge_type,
               n1.name as source_name, n2.name as target_name,
@@ -133,9 +144,9 @@ export async function graphContextLookup(
        WHERE e.workspace_id = $1
          AND (e.source_node_id = ANY($2) OR e.target_node_id = ANY($2))
          AND e.weight >= 0.55
-         AND (d.document_id IS NULL OR d.status = 'ACTIVE')
+         AND (d.document_id IS NULL OR (d.status = 'ACTIVE' AND ${edgeScope}))
        LIMIT 50`,
-      [workspaceId, currentIds]
+      edgeParams
     );
 
     for (const edge of edgeResult.rows) {
@@ -167,14 +178,17 @@ export async function graphContextLookup(
   if (nodeIds.size > 0) {
     try {
       const allNodeIds = Array.from(nodeIds);
+      const chunkParams: unknown[] = [workspaceId, allNodeIds];
+      const chunkScope = documentRefScopeClause("ge.document_id", scopeNodes, chunkParams);
       const chunkResult = await deps.queryFn(
-        `SELECT DISTINCT evidence_chunk_id
-         FROM graph_edge
-         WHERE workspace_id = $1
-           AND (source_node_id = ANY($2) OR target_node_id = ANY($2))
-           AND evidence_chunk_id IS NOT NULL
+        `SELECT DISTINCT ge.evidence_chunk_id
+         FROM graph_edge ge
+         WHERE ge.workspace_id = $1
+           AND (ge.source_node_id = ANY($2) OR ge.target_node_id = ANY($2))
+           AND ge.evidence_chunk_id IS NOT NULL
+           AND ${chunkScope}
          LIMIT 100`,
-        [workspaceId, allNodeIds]
+        chunkParams
       );
       for (const row of chunkResult.rows) {
         chunkIds.add(row.evidence_chunk_id);
@@ -187,19 +201,22 @@ export async function graphContextLookup(
   let assertions: GraphContextResult["assertions"] = [];
   if (nodeIds.size > 0) {
     try {
+      const assertionParams: unknown[] = [workspaceId, Array.from(nodeIds)];
+      const assertionScope = documentRefScopeClause("ka.document_id", scopeNodes, assertionParams);
       const assertionResult = await deps.queryFn(
-        `SELECT assertion_id, assertion_type, predicate, object_value, confidence,
-                review_status, source_chunk_id, source_span
-         FROM kg_assertion
-         WHERE workspace_id = $1
+        `SELECT ka.assertion_id, ka.assertion_type, ka.predicate, ka.object_value, ka.confidence,
+                ka.review_status, ka.source_chunk_id, ka.source_span
+         FROM kg_assertion ka
+         WHERE ka.workspace_id = $1
            AND (
-             subject_node_id = ANY($2)
-             OR object_node_id = ANY($2)
+             ka.subject_node_id = ANY($2)
+             OR ka.object_node_id = ANY($2)
            )
-           AND status = 'ACTIVE'
-         ORDER BY confidence DESC
+           AND ka.status = 'ACTIVE'
+           AND ${assertionScope}
+         ORDER BY ka.confidence DESC
          LIMIT 25`,
-        [workspaceId, Array.from(nodeIds)]
+        assertionParams
       );
       assertions = assertionResult.rows.map((row) => ({
         assertion_id: row.assertion_id,

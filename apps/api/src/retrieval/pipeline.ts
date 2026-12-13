@@ -32,6 +32,7 @@ import { planJudgmentQuery, type JudgmentQueryPlan } from "./query-planner";
 import { answerDistrictAnalyticsQuestion } from "./district-analytics-answer";
 import { logWikiCoverageGap, selectWikiArticles, type WikiArticleResult } from "./wiki-selector";
 import { filterChunksByAccess, buildAccessSignature } from "../middleware/sensitivity-guard";
+import { documentScopeClause, normalizeScopeNodes } from "../scope/document-scope";
 import type { RankedChunk } from "./reranker";
 import type { JudgmentSearchFilters } from "./judgment-filters";
 
@@ -59,6 +60,12 @@ export interface PipelineRequest {
   skipUserMessage?: boolean;
   userClearance?: string;
   userType?: string;
+  /**
+   * The token's scope.nodes (D-P6-7, OD-2). Every document/chunk query of the pipeline pre-filters on it through
+   * documentScopeClause: reference documents always, case documents only at or below these nodes. Absent = none
+   * (reference documents only).
+   */
+  scopeNodes?: string[];
   filters?: JudgmentSearchFilters & {
     categories?: string[];
     documentIds?: string[];
@@ -137,7 +144,8 @@ export async function executeRetrievalPipeline(
   const mode = request.mode || "hybrid";
   const userClearance = request.userClearance || "INTERNAL";
   const userType = request.userType || "MEMBER";
-  const accessSignature = buildAccessSignature(userClearance, userType);
+  const scopeNodes = normalizeScopeNodes(request.scopeNodes);
+  const accessSignature = buildAccessSignature(userClearance, userType, scopeNodes);
   const traceSteps: RetrievalTraceStepInput[] = [];
   const addTraceStep = (step: RetrievalTraceStepInput) => {
     traceSteps.push(step);
@@ -782,7 +790,7 @@ export async function executeRetrievalPipeline(
 
     const wikiChunkIds = collectWikiSourceChunkIds(wikiArticles);
     if (wikiChunkIds.length > 0) {
-      wikiSourceChunkResults = await fetchChunksByIds(queryFn, request.workspaceId, wikiChunkIds);
+      wikiSourceChunkResults = await fetchChunksByIds(queryFn, request.workspaceId, wikiChunkIds, scopeNodes);
     }
 
     addTraceStep({
@@ -819,7 +827,7 @@ export async function executeRetrievalPipeline(
   if (mode === "hybrid" || mode === "vector_only" || mode === "wiki_only") {
     const vectorQueries = mode === "wiki_only" ? wikiSeedQueries : retrievalQueries;
     const vectorPromises = vectorQueries.map((q) =>
-      vectorSearch({ queryFn, llmProvider }, request.workspaceId, q, presetConfig.maxChunks, effectiveFilters)
+      vectorSearch({ queryFn, llmProvider }, request.workspaceId, q, presetConfig.maxChunks, effectiveFilters, scopeNodes)
     );
     const vectorResultSets = await Promise.all(vectorPromises);
     const allVectorResults = [...vectorResultSets.flatMap((r) => r.results), ...wikiSourceChunkResults];
@@ -870,7 +878,7 @@ export async function executeRetrievalPipeline(
 
   if (mode === "hybrid" || mode === "metadata_only") {
     const lexResult = await lexicalSearch(
-      queryFn, request.workspaceId, request.question, presetConfig.maxChunks, effectiveFilters
+      queryFn, request.workspaceId, request.question, presetConfig.maxChunks, effectiveFilters, scopeNodes
     );
     lexicalResults = lexResult.results;
     lexicalLatency = lexResult.latencyMs;
@@ -913,7 +921,7 @@ export async function executeRetrievalPipeline(
     });
     const graphQuery = buildGraphSeedQuery(request.question, wikiArticles);
     const graphLookup = await Promise.race([
-      graphContextLookup({ queryFn, llmProvider }, request.workspaceId, graphQuery, entities, presetConfig.graphHops),
+      graphContextLookup({ queryFn, llmProvider }, request.workspaceId, graphQuery, entities, presetConfig.graphHops, scopeNodes),
       graphTimeout,
     ]);
     graphResult = graphLookup.result;
@@ -1060,6 +1068,7 @@ export async function executeRetrievalPipeline(
       request.userId,
       userClearance,
       userType,
+      scopeNodes,
     );
     const allowedSet = new Set(allowedChunkIds);
     const beforeCount = rankedChunks.length;
@@ -1595,8 +1604,11 @@ async function fetchChunksByIds(
   queryFn: QueryFn,
   workspaceId: string,
   chunkIds: string[],
+  scopeNodes: readonly string[],
 ): Promise<VectorSearchResult[]> {
   if (chunkIds.length === 0) return [];
+  const params: unknown[] = [workspaceId, chunkIds];
+  const scope = documentScopeClause("d", scopeNodes, params);
   const result = await queryFn(
     `SELECT c.chunk_id, c.document_id, c.content, c.chunk_type, c.page_start, c.heading_path,
             d.title as document_title,
@@ -1617,8 +1629,9 @@ async function fetchChunksByIds(
      LEFT JOIN judgment_metadata jm ON jm.document_id = d.document_id
      WHERE c.workspace_id = $1
        AND c.chunk_id = ANY($2)
-       AND d.status IN ('SEARCHABLE','KG_EXTRACTING','ACTIVE')`,
-    [workspaceId, chunkIds],
+       AND d.status IN ('SEARCHABLE','KG_EXTRACTING','ACTIVE')
+       AND ${scope}`,
+    params,
   );
   return result.rows as VectorSearchResult[];
 }

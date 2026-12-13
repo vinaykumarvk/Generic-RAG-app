@@ -15,6 +15,7 @@ import {
   logError,
 } from "@puda/api-core";
 import { runMigrations } from "./migrate-runner";
+import { initTelemetry, registerRequestTracing, shutdownTelemetry } from "./telemetry/otel";
 import { createWorkspaceRoutes } from "./routes/workspace-routes";
 import { createUserRoutes } from "./routes/user-routes";
 import { createDocumentRoutes } from "./routes/document-routes";
@@ -236,12 +237,30 @@ async function bootstrapProviders(queryFn: (text: string, params?: unknown[]) =>
 }
 
 async function main() {
+  // W3C trace context + OTLP export when OTEL_EXPORTER_OTLP_ENDPOINT is set (D-P6-7, CF-TRACE).
+  initTelemetry();
+
   validateEnv();
 
   // DATABASE_URL is guaranteed by validateEnv() — no silent fallback
   const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
     max: parseInt(process.env.DB_POOL_MAX || "8", 10),
+  });
+
+  // An idle client dropped by the server (database restart/outage) must not crash the process: /ready reports 503
+  // while the database is away and the pool reconnects when it returns (CF-HEALTH).
+  pool.on("error", (err) => {
+    logWarn("Idle database client error", { error: err instanceof Error ? err.message : String(err) });
+  });
+
+  // R-P6-4: the split-corpus scope is a WHERE pre-filter on the pgvector query. With a selective filter a plain HNSW
+  // scan stops after ef_search candidates and can return fewer than LIMIT rows; pgvector >= 0.8 iterative scans keep
+  // scanning until LIMIT rows pass the filter (strict_order keeps exact distance order). Older pgvector ignores it.
+  pool.on("connect", (client) => {
+    client
+      .query("SELECT set_config('hnsw.iterative_scan', $1, false)", [process.env.HNSW_ITERATIVE_SCAN || "strict_order"])
+      .catch(() => undefined);
   });
 
   // Verify actual DB connectivity before proceeding
@@ -315,6 +334,7 @@ async function main() {
     auditLogger,
     dbQueryFn: () => queryFn("SELECT 1"),
     logWarnFn: logWarn,
+    instrument: registerRequestTracing,
     domainRoutes: async (app) => {
       const storageProvider = createStorageProvider();
       const deps = { queryFn, getClient, llmProvider, storageProvider };
@@ -359,6 +379,7 @@ async function main() {
   const shutdown = async (signal: string) => {
     logInfo(`Received ${signal}, shutting down gracefully...`);
     await app.close();
+    await shutdownTelemetry();
     await pool.end();
     process.exit(0);
   };

@@ -7,6 +7,8 @@ import { FastifyInstance } from "fastify";
 import { send400, send404 } from "@puda/api-core";
 import type { QueryFn } from "@puda/api-core";
 import { applyMasking } from "../util/masking";
+import { clearanceOf } from "../scope/clearance";
+import { documentRefScopeClause, scopeNodesOf } from "../scope/document-scope";
 
 interface ExportMessage {
   message_id: string;
@@ -15,6 +17,8 @@ interface ExportMessage {
   created_at: string;
   citations: Array<{ citation_index: number; document_title: string; page_number: number; excerpt: string; version_id: string | null }> | null;
 }
+
+const OUT_OF_SCOPE_NOTICE = "[Withheld: grounded in a case document outside your jurisdiction]";
 
 export function createExportRoutes(app: FastifyInstance, deps: { queryFn: QueryFn }) {
   const { queryFn } = deps;
@@ -34,8 +38,15 @@ export function createExportRoutes(app: FastifyInstance, deps: { queryFn: QueryF
       );
       if (convResult.rows.length === 0) return send404(reply, "Conversation not found");
 
+      // Split-corpus scope (D-P6-7): citations of out-of-scope case documents are not exported, and a message grounded in
+      // one is withheld (its text came from that document).
+      const scopeNodes = scopeNodesOf(request);
+      const messageParams: unknown[] = [id];
+      const citationScope = documentRefScopeClause("c.document_id", scopeNodes, messageParams);
+      const withheldScope = documentRefScopeClause("c.document_id", scopeNodes, messageParams);
       const messagesResult = await queryFn(
         `SELECT m.message_id, m.role, m.content, m.created_at,
+                EXISTS (SELECT 1 FROM citation c WHERE c.message_id = m.message_id AND NOT ${withheldScope}) as out_of_scope,
                 (SELECT json_agg(json_build_object(
                   'citation_index', c.citation_index,
                   'document_title', c.document_title,
@@ -43,17 +54,18 @@ export function createExportRoutes(app: FastifyInstance, deps: { queryFn: QueryF
                   'excerpt', c.excerpt,
                   'version_id', c.version_id
                 ) ORDER BY c.citation_index)
-                FROM citation c WHERE c.message_id = m.message_id) as citations
+                FROM citation c WHERE c.message_id = m.message_id AND ${citationScope}) as citations
          FROM message m WHERE m.conversation_id = $1 ORDER BY m.created_at`,
-        [id]
+        messageParams
       );
 
       // FR-022: Apply masking for restricted content
-      const userClearance = request.authUser?.clearance || "INTERNAL";
+      const userClearance = clearanceOf(request);
       const needsMasking = userClearance === "PUBLIC" || userClearance === "INTERNAL";
 
       const messages: ExportMessage[] = messagesResult.rows.map((msg: Record<string, unknown>) => {
-        const content = needsMasking ? applyMasking(msg.content as string) : (msg.content as string);
+        const raw = msg.out_of_scope ? OUT_OF_SCOPE_NOTICE : (msg.content as string);
+        const content = needsMasking ? applyMasking(raw) : raw;
         return {
           message_id: msg.message_id as string,
           role: msg.role as string,

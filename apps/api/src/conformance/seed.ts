@@ -8,9 +8,11 @@
  *   - the "kit" workspace;
  *   - two reference documents (no hierarchy node: visible to every officer, OD-2);
  *   - four case documents at a station, its district, the state and a station of another district;
- *   - the profiles of the kit's scope principals (platform usernames kit.station, kit.district, kit.state, kit.other),
+ *   - the profiles of the kit's scope principals (platform usernames kit.scope-station, kit.scope-district, kit.scope-state,
+ *     kit.scope-other),
  *     keyed by platform_username like every profile (D-P6-6), as viewers of the kit workspace.
- * The case document's node is recorded in metadata.node_path here; the split-corpus columns arrive with D-P6-7.
+ * Each document is filed in the split corpus (D-P6-7, migration 037): corpus_class reference (node_path NULL) or case
+ * with its node_path, the columns documentScopeClause filters on.
  * Uses DATABASE_URL only; prints no connection details.
  */
 import { Pool } from "pg";
@@ -33,7 +35,8 @@ export const KIT_DOCUMENTS: KitDocument[] = [
   { id: "6b1d0000-0000-4000-8000-0000000000b4", title: "Kit case: other district", node: "ap.d02.s021" },
 ];
 
-export const KIT_PRINCIPALS = ["kit.station", "kit.district", "kit.state", "kit.other"];
+// The kit mints its scope principals with preferred_username kit.scope-<case> (kit lib/checks.mjs checkScope).
+export const KIT_PRINCIPALS = ["kit.scope-station", "kit.scope-district", "kit.scope-state", "kit.scope-other"];
 
 type Queryable = Pick<Pool, "query">;
 
@@ -46,14 +49,11 @@ export async function seedConformance(db: Queryable): Promise<void> {
   );
 
   for (const doc of KIT_DOCUMENTS) {
-    const metadata = doc.node
-      ? { corpus_class: "case", node_path: doc.node, fixture: "platform-conformance-kit" }
-      : { corpus_class: "reference", fixture: "platform-conformance-kit" };
     await db.query(
       `INSERT INTO document (document_id, workspace_id, title, file_name, mime_type, file_size_bytes, file_path, sha256,
-                             status, metadata)
-       VALUES ($1, $2, $3, $4, 'text/plain', 0, $5, $6, 'ACTIVE', $7::jsonb)
-       ON CONFLICT (document_id) DO NOTHING`,
+                             status, metadata, corpus_class, node_path)
+       VALUES ($1, $2, $3, $4, 'text/plain', 0, $5, $6, 'ACTIVE', $7::jsonb, $8, $9)
+       ON CONFLICT (document_id) DO UPDATE SET corpus_class = EXCLUDED.corpus_class, node_path = EXCLUDED.node_path`,
       [
         doc.id,
         KIT_WORKSPACE_ID,
@@ -61,7 +61,9 @@ export async function seedConformance(db: Queryable): Promise<void> {
         `${doc.id}.txt`,
         `kit/${doc.id}.txt`,
         doc.id.replace(/-/g, "").padEnd(64, "0"),
-        JSON.stringify(metadata),
+        JSON.stringify({ fixture: "platform-conformance-kit" }),
+        doc.node ? "case" : "reference",
+        doc.node,
       ],
     );
   }

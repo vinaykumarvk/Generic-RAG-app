@@ -3,11 +3,13 @@
  */
 
 import { FastifyInstance } from "fastify";
-import { send400, send404 } from "@puda/api-core";
+import { send400, send403, send404 } from "@puda/api-core";
 import type { QueryFn, GetClientFn, LlmProvider } from "@puda/api-core";
 import type { StorageProvider } from "../storage";
 import { sanitizeFilename } from "../util/sanitize-filename";
 import { invalidateCache, invalidateCacheForDocument } from "../retrieval/cache";
+import { documentScopeClause, isNodeWithinScope, isValidNodePath, scopeNodesOf } from "../scope/document-scope";
+import { withJobTrace } from "../telemetry/job-trace";
 import crypto from "node:crypto";
 import path from "node:path";
 
@@ -222,13 +224,36 @@ async function clearRetryDerivedState(
   await client.query("DELETE FROM extraction_result WHERE document_id = $1", [documentId]);
 }
 
+/**
+ * Where a new or re-filed document sits in the split corpus (D-P6-7, OD-2): reference (no node, visible to every
+ * officer) or case (a hierarchy node the caller's own scope covers, so nobody files a case document they could not see).
+ */
+export function resolveCorpusPlacement(
+  corpusClass: string | undefined,
+  nodePath: string | undefined,
+  scopeNodes: readonly string[],
+): { ok: true; corpus_class: "reference" | "case"; node_path: string | null } | { ok: false; status: 400 | 403; error: string } {
+  const cls = (corpusClass || (nodePath ? "case" : "reference")).trim();
+  if (cls === "reference") {
+    if (nodePath) return { ok: false, status: 400, error: "A reference document has no node_path" };
+    return { ok: true, corpus_class: "reference", node_path: null };
+  }
+  if (cls !== "case") return { ok: false, status: 400, error: "corpus_class must be reference or case" };
+  if (!isValidNodePath(nodePath)) return { ok: false, status: 400, error: "A case document requires a valid node_path" };
+  if (!isNodeWithinScope(nodePath, scopeNodes)) return { ok: false, status: 403, error: "node_path is outside your scope" };
+  return { ok: true, corpus_class: "case", node_path: nodePath };
+}
+
 export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDeps) {
   const { queryFn, storageProvider, getClient } = deps;
 
-  async function documentExists(wid: string, id: string): Promise<boolean> {
+  /** The document exists in the workspace AND is within the caller's split-corpus scope (else it is a 404). */
+  async function documentExists(wid: string, id: string, scopeNodes: readonly string[]): Promise<boolean> {
+    const params: unknown[] = [id, wid];
+    const scope = documentScopeClause("", scopeNodes, params);
     const result = await queryFn(
-      "SELECT document_id FROM document WHERE document_id = $1 AND workspace_id = $2 AND status != 'DELETED'",
-      [id, wid]
+      `SELECT document_id FROM document WHERE document_id = $1 AND workspace_id = $2 AND status != 'DELETED' AND ${scope}`,
+      params
     );
     return result.rows.length > 0;
   }
@@ -245,8 +270,9 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
       const limit = Math.min(100, Math.max(1, parseInt(request.query.limit || "20", 10)));
       const offset = (page - 1) * limit;
 
-      let whereClause = "workspace_id = $1 AND status != 'DELETED'";
       const params: unknown[] = [wid];
+      // Split-corpus scope inside the WHERE clause (D-P6-7): totals and pages only ever count visible documents.
+      let whereClause = `workspace_id = $1 AND status != 'DELETED' AND ${documentScopeClause("", scopeNodesOf(request), params)}`;
 
       if (status) {
         params.push(status);
@@ -266,7 +292,7 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
         queryFn(`SELECT count(*) FROM document WHERE ${whereClause}`, params),
         queryFn(
           `SELECT document_id, title, file_name, mime_type, file_size_bytes, status, category, subcategory, source_path, chunk_count, page_count, created_at, updated_at,
-                  parent_document_id, part_number, total_parts
+                  parent_document_id, part_number, total_parts, corpus_class, node_path
            FROM document WHERE ${whereClause} ORDER BY created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
           [...params, limit, offset]
         ),
@@ -286,6 +312,9 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
     "/api/v1/workspaces/:wid/documents/:id",
     async (request, reply) => {
       const { wid, id } = request.params;
+      const scopeNodes = scopeNodesOf(request);
+      const detailParams: unknown[] = [id, wid];
+      const detailScope = documentScopeClause("d", scopeNodes, detailParams);
       const result = await queryFn(
         `SELECT d.*,
                 (SELECT count(*) FROM chunk c WHERE c.document_id = d.document_id) as actual_chunk_count,
@@ -300,8 +329,8 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
                                  ORDER BY j.created_at, j.job_id)
                  FROM ingestion_job j
                  WHERE j.document_id = d.document_id) as jobs
-         FROM document d WHERE d.document_id = $1 AND d.workspace_id = $2`,
-        [id, wid]
+         FROM document d WHERE d.document_id = $1 AND d.workspace_id = $2 AND ${detailScope}`,
+        detailParams
       );
       if (result.rows.length === 0) return send404(reply, "Document not found");
 
@@ -309,12 +338,14 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
 
       // For split parents, include children summary
       if (doc.status === "SPLIT_COMPLETE") {
+        const childParams: unknown[] = [id];
+        const childScope = documentScopeClause("", scopeNodes, childParams);
         const childrenResult = await queryFn(
           `SELECT document_id, title, status, part_number, total_parts, file_size_bytes, chunk_count
            FROM document
-           WHERE parent_document_id = $1 AND status != 'DELETED'
+           WHERE parent_document_id = $1 AND status != 'DELETED' AND ${childScope}
            ORDER BY part_number`,
-          [id]
+          childParams
         );
         doc.children = childrenResult.rows;
       }
@@ -327,7 +358,7 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
     "/api/v1/workspaces/:wid/documents/:id/extracted-text",
     async (request, reply) => {
       const { wid, id } = request.params;
-      if (!await documentExists(wid, id)) return send404(reply, "Document not found");
+      if (!await documentExists(wid, id, scopeNodesOf(request))) return send404(reply, "Document not found");
 
       const result = await queryFn(
         `SELECT extraction_id, extraction_type, content, page_number, confidence, metadata, created_at
@@ -346,7 +377,7 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
     "/api/v1/workspaces/:wid/documents/:id/chunks",
     async (request, reply) => {
       const { wid, id } = request.params;
-      if (!await documentExists(wid, id)) return send404(reply, "Document not found");
+      if (!await documentExists(wid, id, scopeNodesOf(request))) return send404(reply, "Document not found");
 
       const result = await queryFn(
         `SELECT chunk_id, chunk_index, chunk_type, token_count, page_start, page_end, heading_path, metadata, content, created_at
@@ -364,7 +395,7 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
     "/api/v1/workspaces/:wid/documents/:id/graph",
     async (request, reply) => {
       const { wid, id } = request.params;
-      if (!await documentExists(wid, id)) return send404(reply, "Document not found");
+      if (!await documentExists(wid, id, scopeNodesOf(request))) return send404(reply, "Document not found");
 
       const [nodesResult, edgesResult] = await Promise.all([
         queryFn(
@@ -580,12 +611,14 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
       }
 
       const sha256 = crypto.createHash("sha256").update(fileData).digest("hex");
+      const existingParams: unknown[] = [wid, sha256];
+      const existingScope = documentScopeClause("", scopeNodesOf(request), existingParams);
       const existing = await queryFn(
         `SELECT document_id, status
          FROM document
-         WHERE workspace_id = $1 AND sha256 = $2 AND status != 'DELETED'
+         WHERE workspace_id = $1 AND sha256 = $2 AND status != 'DELETED' AND ${existingScope}
          ORDER BY updated_at DESC`,
-        [wid, sha256]
+        existingParams
       );
       const blockingExisting = existing.rows.find((row: { status: string }) => row.status !== "FAILED") as
         | { document_id: string; status: string }
@@ -643,7 +676,7 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
       await queryFn(
         `INSERT INTO ingestion_job (document_id, workspace_id, step, status, metadata)
          VALUES ($1, $2, 'VALIDATE', 'PENDING', $3)`,
-        [docId, wid, JSON.stringify({ source: "aws_open_data", aws_repository: repository, aws_key: key })]
+        [docId, wid, JSON.stringify(withJobTrace({ source: "aws_open_data", aws_repository: repository, aws_key: key }))]
       );
 
       await queryFn(
@@ -698,6 +731,9 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
       let stationCode = "";
       let orgUnitId = "";
       let language = "";
+      // D-P6-7: split-corpus placement (default reference)
+      let corpusClass = "";
+      let nodePath = "";
       const queryParams = request.query as Record<string, string>;
       const forceUpload = queryParams.force === "true";
       const chunkingStrategy = queryParams.strategy;
@@ -726,6 +762,8 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
           if (part.fieldname === "station_code") stationCode = val;
           if (part.fieldname === "org_unit_id") orgUnitId = val;
           if (part.fieldname === "language") language = val;
+          if (part.fieldname === "corpus_class") corpusClass = val;
+          if (part.fieldname === "node_path") nodePath = val;
         }
       }
 
@@ -785,6 +823,12 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
         return send400(reply, `Unsupported file type: ${mimeType}. Supported: PDF, DOCX, XLSX, TXT, MD, CSV, images`);
       }
 
+      const scopeNodes = scopeNodesOf(request);
+      const placement = resolveCorpusPlacement(corpusClass || undefined, nodePath || undefined, scopeNodes);
+      if (!placement.ok) {
+        return placement.status === 403 ? send403(reply, placement.error) : send400(reply, placement.error);
+      }
+
       // Sanitize filename
       fileName = sanitizeFilename(fileName);
 
@@ -792,15 +836,17 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
       const validSensitivity = ["PUBLIC", "INTERNAL", "RESTRICTED", "SEALED"].includes(sensitivityLevel)
         ? sensitivityLevel : "INTERNAL";
 
-      // Dedup check
+      // Dedup check (within the caller's scope: an invisible document is neither reported nor recovered)
+      const dedupParams: unknown[] = [wid, sha256];
+      const dedupScope = documentScopeClause("", scopeNodes, dedupParams);
       const existing = await queryFn(
         `SELECT document_id, status, title, file_name, mime_type, file_size_bytes, file_path, sha256,
                 category, subcategory, source_path, metadata, custom_tags, gcs_uri, uploaded_by,
                 sensitivity_level, case_reference, fir_number, station_code, org_unit_id, language
          FROM document
-         WHERE workspace_id = $1 AND sha256 = $2 AND status != 'DELETED'
+         WHERE workspace_id = $1 AND sha256 = $2 AND status != 'DELETED' AND ${dedupScope}
          ORDER BY updated_at DESC`,
-        [wid, sha256]
+        dedupParams
       );
 
       const blockingExisting = existing.rows.find((row) => row.status !== "FAILED") as ExistingDocumentRow | undefined;
@@ -860,6 +906,8 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
                  station_code = $17,
                  org_unit_id = $18,
                  language = $19,
+                 corpus_class = $22,
+                 node_path = $23,
                  page_count = NULL,
                  chunk_count = 0,
                  error_message = NULL,
@@ -893,6 +941,8 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
               resolvedLanguage,
               recoveredDocId,
               wid,
+              placement.corpus_class,
+              placement.node_path,
             ]
           );
 
@@ -911,7 +961,7 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
           await client.query(
             `INSERT INTO ingestion_job (document_id, workspace_id, step, status, metadata)
              VALUES ($1, $2, 'VALIDATE', 'PENDING', $3)`,
-            [recoveredDocId, wid, JSON.stringify(jobMetadata)]
+            [recoveredDocId, wid, JSON.stringify(withJobTrace(jobMetadata))]
           );
 
           await client.query(
@@ -949,13 +999,13 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
       const result = await queryFn(
         `INSERT INTO document (document_id, workspace_id, title, file_name, mime_type, file_size_bytes, file_path, sha256,
          category, subcategory, source_path, metadata, custom_tags, gcs_uri, uploaded_by,
-         sensitivity_level, case_reference, fir_number, station_code, org_unit_id, language)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21) RETURNING *`,
+         sensitivity_level, case_reference, fir_number, station_code, org_unit_id, language, corpus_class, node_path)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23) RETURNING *`,
         [docId, wid, title || fileName, fileName, mimeType, fileData.length, stored.filePath, sha256,
          category || null, subcategory || null, sourcePath || null, JSON.stringify(metadata),
          tags.length > 0 ? tags : null, stored.gcsUri || null, authUserId,
          validSensitivity, caseReference || null, firNumber || null, stationCode || null,
-         orgUnitId || null, language || null]
+         orgUnitId || null, language || null, placement.corpus_class, placement.node_path]
       );
 
       // Create initial ingestion job (FR-006/AC-05: propagate chunking_strategy in metadata)
@@ -965,7 +1015,7 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
       }
       await queryFn(
         `INSERT INTO ingestion_job (document_id, workspace_id, step, status, metadata) VALUES ($1, $2, 'VALIDATE', 'PENDING', $3)`,
-        [docId, wid, JSON.stringify(jobMetadata)]
+        [docId, wid, JSON.stringify(withJobTrace(jobMetadata))]
       );
 
       // Audit log
@@ -989,6 +1039,8 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
     "/api/v1/workspaces/:wid/documents/:id/status",
     async (request, reply) => {
       const { id, wid } = request.params;
+      const statusParams: unknown[] = [id, wid];
+      const statusScope = documentScopeClause("d", scopeNodesOf(request), statusParams);
 
       reply.raw.writeHead(200, {
         "Content-Type": "text/event-stream",
@@ -1001,8 +1053,8 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
           `SELECT d.status, d.chunk_count, d.error_message,
                   (SELECT json_agg(json_build_object('step', j.step, 'status', j.status, 'progress', j.progress))
                    FROM ingestion_job j WHERE j.document_id = d.document_id) as jobs
-           FROM document d WHERE d.document_id = $1 AND d.workspace_id = $2`,
-          [id, wid]
+           FROM document d WHERE d.document_id = $1 AND d.workspace_id = $2 AND ${statusScope}`,
+          statusParams
         );
         if (result.rows.length > 0) {
           reply.raw.write(`data: ${JSON.stringify(result.rows[0])}\n\n`);
@@ -1025,9 +1077,11 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
     async (request, reply) => {
       const { id, wid } = request.params;
 
+      const reprocessParams: unknown[] = [id, wid];
+      const reprocessScope = documentScopeClause("", scopeNodesOf(request), reprocessParams);
       const docResult = await queryFn(
-        "SELECT document_id, status FROM document WHERE document_id = $1 AND workspace_id = $2 AND status != 'DELETED'",
-        [id, wid]
+        `SELECT document_id, status FROM document WHERE document_id = $1 AND workspace_id = $2 AND status != 'DELETED' AND ${reprocessScope}`,
+        reprocessParams
       );
       if (docResult.rows.length === 0) return send404(reply, "Document not found");
 
@@ -1064,8 +1118,8 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
           [id]
         );
         await client.query(
-          "INSERT INTO ingestion_job (document_id, workspace_id, step, status) VALUES ($1, $2, 'VALIDATE', 'PENDING')",
-          [id, wid]
+          "INSERT INTO ingestion_job (document_id, workspace_id, step, status, metadata) VALUES ($1, $2, 'VALIDATE', 'PENDING', $3)",
+          [id, wid, JSON.stringify(withJobTrace({}))]
         );
         await client.query("COMMIT");
       } catch (err) {
@@ -1084,9 +1138,11 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
     "/api/v1/workspaces/:wid/documents/:id/download",
     async (request, reply) => {
       const { id, wid } = request.params;
+      const downloadParams: unknown[] = [id, wid];
+      const downloadScope = documentScopeClause("", scopeNodesOf(request), downloadParams);
       const result = await queryFn(
-        "SELECT file_path, file_name, mime_type FROM document WHERE document_id = $1 AND workspace_id = $2 AND status != 'DELETED'",
-        [id, wid]
+        `SELECT file_path, file_name, mime_type FROM document WHERE document_id = $1 AND workspace_id = $2 AND status != 'DELETED' AND ${downloadScope}`,
+        downloadParams
       );
       if (result.rows.length === 0) return send404(reply, "Document not found");
 
@@ -1120,14 +1176,32 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
         }
       }
 
+      const scopeNodes = scopeNodesOf(request);
+      // Re-filing in the split corpus (D-P6-7): both columns move together and a case node must be in the caller's scope.
+      if (body.corpus_class !== undefined || body.node_path !== undefined) {
+        const placement = resolveCorpusPlacement(
+          typeof body.corpus_class === "string" ? body.corpus_class : undefined,
+          typeof body.node_path === "string" ? body.node_path : undefined,
+          scopeNodes,
+        );
+        if (!placement.ok) {
+          return placement.status === 403 ? send403(reply, placement.error) : send400(reply, placement.error);
+        }
+        fields.push(`corpus_class = $${idx++}`, `node_path = $${idx++}`);
+        values.push(placement.corpus_class, placement.node_path);
+      }
+
       if (fields.length === 0) return send400(reply, "No fields to update");
 
       fields.push("updated_at = now()");
       values.push(id, wid);
+      const idParam = idx++;
+      const widParam = idx;
+      const patchScope = documentScopeClause("", scopeNodes, values);
 
       const result = await queryFn(
         `UPDATE document SET ${fields.join(", ")}
-         WHERE document_id = $${idx++} AND workspace_id = $${idx} AND status != 'DELETED'
+         WHERE document_id = $${idParam} AND workspace_id = $${widParam} AND status != 'DELETED' AND ${patchScope}
          RETURNING *`,
         values
       );
@@ -1147,9 +1221,11 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
     async (request, reply) => {
       const { id, wid } = request.params;
 
+      const versionParams: unknown[] = [id, wid];
+      const versionScope = documentScopeClause("", scopeNodesOf(request), versionParams);
       const docCheck = await queryFn(
-        "SELECT document_id FROM document WHERE document_id = $1 AND workspace_id = $2",
-        [id, wid]
+        `SELECT document_id FROM document WHERE document_id = $1 AND workspace_id = $2 AND ${versionScope}`,
+        versionParams
       );
       if (docCheck.rows.length === 0) return send404(reply, "Document not found");
 
@@ -1168,10 +1244,12 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
     "/api/v1/workspaces/:wid/documents/:id",
     async (request, reply) => {
       const { id, wid } = request.params;
+      const deleteParams: unknown[] = [id, wid];
+      const deleteScope = documentScopeClause("", scopeNodesOf(request), deleteParams);
       const result = await queryFn(
         `UPDATE document SET status = 'DELETED', deleted_at = now(), updated_at = now()
-         WHERE document_id = $1 AND workspace_id = $2 AND status != 'DELETED' RETURNING document_id`,
-        [id, wid]
+         WHERE document_id = $1 AND workspace_id = $2 AND status != 'DELETED' AND ${deleteScope} RETURNING document_id`,
+        deleteParams
       );
       if (result.rows.length === 0) return send404(reply, "Document not found");
       return { deleted: true, document_id: id };
