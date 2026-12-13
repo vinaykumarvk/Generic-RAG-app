@@ -6,6 +6,8 @@
 import { FastifyInstance } from "fastify";
 import { send400, send404, sendError } from "@puda/api-core";
 import type { QueryFn, GetClientFn, LlmProvider } from "@puda/api-core";
+import { recordAuditLog } from "../events/outbox";
+import { auditContextOf } from "../events/request-context";
 
 export interface AdminRouteDeps {
   queryFn: QueryFn;
@@ -14,7 +16,23 @@ export interface AdminRouteDeps {
 }
 
 export function createAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps) {
-  const { queryFn } = deps;
+  const { queryFn, getClient } = deps;
+
+  // Runs fn in one transaction, so a settings change and its audit_log + audit.event.v1 rows commit together.
+  const inTransaction = async <T>(fn: (client: Awaited<ReturnType<GetClientFn>>) => Promise<T>): Promise<T> => {
+    const client = await getClient();
+    try {
+      await client.query("BEGIN");
+      const out = await fn(client);
+      await client.query("COMMIT");
+      return out;
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw err;
+    } finally {
+      client.release();
+    }
+  };
 
   // Helper: require admin
   const requireAdmin = (request: { authUser?: { userType?: string } }, reply: { code: (n: number) => void }) => {
@@ -84,17 +102,20 @@ export function createAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps) {
       }
     }
 
-    const result = await queryFn(
-      "UPDATE system_setting SET value = $1, updated_at = now() WHERE key = $2 RETURNING *",
-      [value, key]
-    );
-
-    // FR-023/AC-04: Audit log for settings changes
-    await queryFn(
-      `INSERT INTO audit_log (user_id, action, entity_type, entity_id, detail)
-       VALUES ($1, 'UPDATE_SETTING', 'system_setting', $2, $3)`,
-      [request.authUser?.userId, key, JSON.stringify({ value })]
-    );
+    // FR-023/AC-04: the update and its audit row (plus audit.event.v1) in one transaction
+    const result = await inTransaction(async (client) => {
+      const updated = await client.query(
+        "UPDATE system_setting SET value = $1, updated_at = now() WHERE key = $2 RETURNING *",
+        [value, key]
+      );
+      await recordAuditLog(
+        client,
+        { userId: request.authUser?.userId ?? null, action: "UPDATE_SETTING", resourceType: "system_setting", resourceId: key,
+          details: { value }, eventSubtype: "CONFIG_CHANGE" },
+        auditContextOf(request),
+      );
+      return updated;
+    });
 
     return result.rows[0];
   });
@@ -109,34 +130,35 @@ export function createAdminRoutes(app: FastifyInstance, deps: AdminRouteDeps) {
       return send400(reply, "Set confirm=true to reset all settings to defaults");
     }
 
-    // Delete all and re-seed
-    await queryFn("DELETE FROM system_setting");
-    await queryFn(`
-      INSERT INTO system_setting (key, category, value, value_type, description) VALUES
-        ('max_file_size_bytes', 'storage', '262144000', 'number', 'Maximum file upload size in bytes (250MB)'),
-        ('storage_provider', 'storage', 'local', 'string', 'Storage provider: local or gcs'),
-        ('gcs_bucket', 'storage', '', 'string', 'GCS bucket name'),
-        ('chunk_size_tokens', 'chunking', '512', 'number', 'Target chunk size in tokens'),
-        ('chunk_overlap_tokens', 'chunking', '50', 'number', 'Chunk overlap in tokens'),
-        ('max_chunk_chars', 'chunking', '10000', 'number', 'Hard limit on chunk character count'),
-        ('kg_confidence_threshold', 'knowledge_graph', '0.75', 'number', 'Minimum entity confidence for KG inclusion'),
-        ('kg_dedup_threshold', 'knowledge_graph', '0.90', 'number', 'Similarity threshold for KG entity deduplication'),
-        ('ocr_parallel_pages', 'ocr', '10', 'number', 'Number of pages to OCR in parallel'),
-        ('ocr_confidence_threshold', 'ocr', '0.7', 'number', 'Minimum OCR confidence before warning'),
-        ('ocr_page_timeout_s', 'ocr', '120', 'number', 'Per-page OCR timeout in seconds'),
-        ('cache_ttl_hours', 'retrieval', '24', 'number', 'Answer cache TTL in hours'),
-        ('query_expansion_timeout_ms', 'retrieval', '500', 'number', 'Query expansion timeout in milliseconds'),
-        ('graph_context_timeout_ms', 'retrieval', '300', 'number', 'Graph context lookup timeout in milliseconds'),
-        ('max_references', 'retrieval', '10', 'number', 'Maximum references appended to answers'),
-        ('default_preset', 'retrieval', 'balanced', 'string', 'Default retrieval preset')
-    `);
-
-    // FR-023/AC-04: Audit log for settings reset
-    await queryFn(
-      `INSERT INTO audit_log (user_id, action, entity_type, entity_id, detail)
-       VALUES ($1, 'RESET_SETTINGS', 'system_setting', 'all', '{}')`,
-      [request.authUser?.userId]
-    );
+    // Delete all, re-seed and audit (FR-023/AC-04) in one transaction
+    await inTransaction(async (client) => {
+      await client.query("DELETE FROM system_setting");
+      await client.query(`
+        INSERT INTO system_setting (key, category, value, value_type, description) VALUES
+          ('max_file_size_bytes', 'storage', '262144000', 'number', 'Maximum file upload size in bytes (250MB)'),
+          ('storage_provider', 'storage', 'local', 'string', 'Storage provider: local or gcs'),
+          ('gcs_bucket', 'storage', '', 'string', 'GCS bucket name'),
+          ('chunk_size_tokens', 'chunking', '512', 'number', 'Target chunk size in tokens'),
+          ('chunk_overlap_tokens', 'chunking', '50', 'number', 'Chunk overlap in tokens'),
+          ('max_chunk_chars', 'chunking', '10000', 'number', 'Hard limit on chunk character count'),
+          ('kg_confidence_threshold', 'knowledge_graph', '0.75', 'number', 'Minimum entity confidence for KG inclusion'),
+          ('kg_dedup_threshold', 'knowledge_graph', '0.90', 'number', 'Similarity threshold for KG entity deduplication'),
+          ('ocr_parallel_pages', 'ocr', '10', 'number', 'Number of pages to OCR in parallel'),
+          ('ocr_confidence_threshold', 'ocr', '0.7', 'number', 'Minimum OCR confidence before warning'),
+          ('ocr_page_timeout_s', 'ocr', '120', 'number', 'Per-page OCR timeout in seconds'),
+          ('cache_ttl_hours', 'retrieval', '24', 'number', 'Answer cache TTL in hours'),
+          ('query_expansion_timeout_ms', 'retrieval', '500', 'number', 'Query expansion timeout in milliseconds'),
+          ('graph_context_timeout_ms', 'retrieval', '300', 'number', 'Graph context lookup timeout in milliseconds'),
+          ('max_references', 'retrieval', '10', 'number', 'Maximum references appended to answers'),
+          ('default_preset', 'retrieval', 'balanced', 'string', 'Default retrieval preset')
+      `);
+      await recordAuditLog(
+        client,
+        { userId: request.authUser?.userId ?? null, action: "RESET_SETTINGS", resourceType: "system_setting", resourceId: "all",
+          details: {}, eventSubtype: "CONFIG_CHANGE" },
+        auditContextOf(request),
+      );
+    });
 
     return { reset: true, message: "All settings reset to defaults" };
   });
