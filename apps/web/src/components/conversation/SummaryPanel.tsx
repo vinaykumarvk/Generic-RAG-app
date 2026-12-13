@@ -31,7 +31,7 @@ export function SummaryPanel({ workspaceId, conversationId }: SummaryPanelProps)
     queryKey: ["summary", conversationId],
     queryFn: () =>
       apiFetch<{ summary: SummaryData | null }>(
-        `/api/v1/workspaces/${workspaceId}/conversations/${conversationId}/summary`
+        `/api/knowledge/v1/workspaces/${workspaceId}/conversations/${conversationId}/summary`
       ),
     enabled: !!conversationId,
   });
@@ -39,7 +39,7 @@ export function SummaryPanel({ workspaceId, conversationId }: SummaryPanelProps)
   const generateMutation = useMutation({
     mutationFn: (force: boolean) =>
       apiPost<{ summary: SummaryData }>(
-        `/api/v1/workspaces/${workspaceId}/conversations/${conversationId}/summary`,
+        `/api/knowledge/v1/workspaces/${workspaceId}/conversations/${conversationId}/summary`,
         { force }
       ),
     onSuccess: () => {

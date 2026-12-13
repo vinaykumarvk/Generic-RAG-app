@@ -28,18 +28,18 @@ export function NotificationBell() {
     queryKey: ["notifications"],
     queryFn: () =>
       apiFetch<{ notifications: Notification[]; unread_count: number }>(
-        "/api/v1/notifications?limit=20"
+        "/api/knowledge/v1/notifications?limit=20"
       ),
     refetchInterval: 30_000,
   });
 
   const markReadMutation = useMutation({
-    mutationFn: (id: string) => apiPost(`/api/v1/notifications/${id}/read`, {}),
+    mutationFn: (id: string) => apiPost(`/api/knowledge/v1/notifications/${id}/read`, {}),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["notifications"] }),
   });
 
   const markAllReadMutation = useMutation({
-    mutationFn: () => apiPost("/api/v1/notifications/read-all", {}),
+    mutationFn: () => apiPost("/api/knowledge/v1/notifications/read-all", {}),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["notifications"] }),
   });
 

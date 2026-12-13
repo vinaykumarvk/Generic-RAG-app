@@ -16,14 +16,14 @@ interface Workspace {
 export function useWorkspaces() {
   return useQuery({
     queryKey: ["workspaces"],
-    queryFn: () => apiFetch<{ workspaces: Workspace[] }>("/api/v1/workspaces").then((r) => r.workspaces),
+    queryFn: () => apiFetch<{ workspaces: Workspace[] }>("/api/knowledge/v1/workspaces").then((r) => r.workspaces),
   });
 }
 
 export function useWorkspace(id: string) {
   return useQuery({
     queryKey: ["workspaces", id],
-    queryFn: () => apiFetch<Workspace>(`/api/v1/workspaces/${id}`),
+    queryFn: () => apiFetch<Workspace>(`/api/knowledge/v1/workspaces/${id}`),
     enabled: !!id,
   });
 }
@@ -32,7 +32,7 @@ export function useCreateWorkspace() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (data: { name: string; slug: string; description?: string }) =>
-      apiPost<Workspace>("/api/v1/workspaces", data),
+      apiPost<Workspace>("/api/knowledge/v1/workspaces", data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["workspaces"] }),
   });
 }
@@ -41,7 +41,7 @@ export function useUpdateWorkspace() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, ...data }: { id: string; name?: string; description?: string; status?: string }) =>
-      apiPatch<Workspace>(`/api/v1/workspaces/${id}`, data),
+      apiPatch<Workspace>(`/api/knowledge/v1/workspaces/${id}`, data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["workspaces"] }),
   });
 }
@@ -49,7 +49,7 @@ export function useUpdateWorkspace() {
 export function useDeleteWorkspace() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (id: string) => apiDelete(`/api/v1/workspaces/${id}`),
+    mutationFn: (id: string) => apiDelete(`/api/knowledge/v1/workspaces/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["workspaces"] }),
   });
 }

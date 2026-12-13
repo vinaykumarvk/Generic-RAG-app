@@ -17,7 +17,7 @@ interface VolumeResponse {
 export function DistrictCaseVolumeChart({ workspaceId, queryString }: { workspaceId: string; queryString: string }) {
   const { data, isLoading, error } = useQuery({
     queryKey: ["district-analytics-volume", workspaceId, queryString],
-    queryFn: () => apiFetch<VolumeResponse>(`/api/v1/workspaces/${workspaceId}/district/analytics/volume?${queryString}`),
+    queryFn: () => apiFetch<VolumeResponse>(`/api/knowledge/v1/workspaces/${workspaceId}/district/analytics/volume?${queryString}`),
     enabled: !!workspaceId,
   });
 

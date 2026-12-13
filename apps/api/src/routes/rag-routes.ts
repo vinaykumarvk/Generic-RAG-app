@@ -99,7 +99,7 @@ export function createRagRoutes(app: FastifyInstance, deps: RagRouteDeps) {
             skipCache: skip_cache || regenerate || false,
             regenerate: regenerate || false,
             skipUserMessage: regenerate || false,
-            userClearance: (request.authUser as { sensitivityClearance?: string })?.sensitivityClearance || "INTERNAL",
+            userClearance: request.authUser?.clearance || "INTERNAL",
             userType: request.authUser!.userType,
             filters: filters ? {
               categories: filters.categories,
@@ -193,7 +193,7 @@ export function createRagRoutes(app: FastifyInstance, deps: RagRouteDeps) {
             userId: request.authUser!.userId,
             preset: (preset || "balanced") as "concise" | "balanced" | "detailed",
             mode: (mode || "hybrid") as "hybrid" | "vector_only" | "metadata_only" | "graph_only" | "wiki_only",
-            userClearance: (request.authUser as { sensitivityClearance?: string })?.sensitivityClearance || "INTERNAL",
+            userClearance: request.authUser?.clearance || "INTERNAL",
             userType: request.authUser!.userType,
             filters: filters as PipelineFilters | undefined,
           },

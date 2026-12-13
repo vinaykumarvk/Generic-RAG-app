@@ -16,7 +16,7 @@ export function UserAnalyticsPanel({ workspaceId }: { workspaceId: string }) {
     queryKey: ["user-analytics", workspaceId],
     queryFn: () =>
       apiFetch<UserAnalyticsResponse>(
-        `/api/v1/workspaces/${workspaceId}/analytics/users`
+        `/api/knowledge/v1/workspaces/${workspaceId}/analytics/users`
       ),
     enabled: !!workspaceId,
   });

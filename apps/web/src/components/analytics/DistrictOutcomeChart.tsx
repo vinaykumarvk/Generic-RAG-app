@@ -15,7 +15,7 @@ interface OutcomesResponse {
 export function DistrictOutcomeChart({ workspaceId, queryString }: { workspaceId: string; queryString: string }) {
   const { data, isLoading, error } = useQuery({
     queryKey: ["district-analytics-outcomes", workspaceId, queryString],
-    queryFn: () => apiFetch<OutcomesResponse>(`/api/v1/workspaces/${workspaceId}/district/analytics/outcomes?${queryString}`),
+    queryFn: () => apiFetch<OutcomesResponse>(`/api/knowledge/v1/workspaces/${workspaceId}/district/analytics/outcomes?${queryString}`),
     enabled: !!workspaceId,
   });
 

@@ -29,7 +29,7 @@ export function GraphExplorerPage() {
 
   const { data: stats, isLoading } = useQuery({
     queryKey: ["graph-stats", workspaceId],
-    queryFn: () => apiFetch<GraphStats>(`/api/v1/workspaces/${workspaceId}/graph/stats`),
+    queryFn: () => apiFetch<GraphStats>(`/api/knowledge/v1/workspaces/${workspaceId}/graph/stats`),
     enabled: !!workspaceId,
   });
 

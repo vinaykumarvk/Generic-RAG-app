@@ -103,7 +103,7 @@ export function Header({ sidebarToggle }: { sidebarToggle?: ReactNode }) {
                 )}
               </div>
 
-              {/* Logout */}
+              {/* Sign-out happens on the platform (ADR-006 D-P6-6): leave Knowledge for the platform home. */}
               <div className="border-t border-border-primary py-1">
                 <button
                   type="button"
@@ -112,7 +112,7 @@ export function Header({ sidebarToggle }: { sidebarToggle?: ReactNode }) {
                   className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-[rgb(var(--color-danger))] hover:bg-[rgb(var(--color-danger-soft))] transition-colors"
                 >
                   <LogOut size={16} aria-hidden="true" />
-                  Logout
+                  Back to platform
                 </button>
               </div>
             </div>

@@ -88,16 +88,16 @@ async function seedAuth(page: Page) {
 async function installApiMocks(page: Page) {
   let workspacesList = [...mockWorkspaces];
 
-  await page.route("**/api/v1/**", async (route) => {
+  await page.route("**/api/knowledge/v1/**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     const path = url.pathname;
 
-    if (req.method() === "GET" && path === "/api/v1/users/me") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/users/me") {
       return route.fulfill({ status: 200, json: mockUser });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces") {
       return route.fulfill({ status: 200, json: { workspaces: workspacesList } });
     }
 
@@ -117,7 +117,7 @@ async function installApiMocks(page: Page) {
     }
 
     // POST create workspace
-    if (req.method() === "POST" && path === "/api/v1/workspaces") {
+    if (req.method() === "POST" && path === "/api/knowledge/v1/workspaces") {
       workspacesList = [...workspacesList, newWorkspace];
       return route.fulfill({ status: 201, json: newWorkspace });
     }
@@ -137,7 +137,7 @@ test.describe("IntelliRAG Workspace Management (TC-FR016)", () => {
   });
 
   test("dashboard shows workspace list (TC-FR016-01)", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/knowledge/");
     await expect(page.getByRole("heading", { name: /workspaces/i })).toBeVisible({ timeout: 10000 });
     await expect(page.getByText("Select or create a workspace to get started")).toBeVisible();
 
@@ -151,7 +151,7 @@ test.describe("IntelliRAG Workspace Management (TC-FR016)", () => {
   });
 
   test("create new workspace appears in list (TC-FR016-02)", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/knowledge/");
     await expect(page.getByRole("heading", { name: /workspaces/i })).toBeVisible({ timeout: 10000 });
 
     // Click the "New Workspace" button
@@ -172,7 +172,7 @@ test.describe("IntelliRAG Workspace Management (TC-FR016)", () => {
   });
 
   test("navigate to workspace shows overview cards (TC-FR016-03)", async ({ page }) => {
-    await page.goto("/");
+    await page.goto("/knowledge/");
     await expect(page.getByRole("heading", { name: /workspaces/i })).toBeVisible({ timeout: 10000 });
 
     // Click on the first workspace
@@ -192,7 +192,7 @@ test.describe("IntelliRAG Workspace Management (TC-FR016)", () => {
   });
 
   test("workspace settings panel opens and shows ontology config", async ({ page }) => {
-    await page.goto("/workspace/ws-1");
+    await page.goto("/knowledge/workspace/ws-1");
     await expect(page.getByRole("heading", { name: "Research Papers" })).toBeVisible({ timeout: 10000 });
 
     // Click the settings (gear) button

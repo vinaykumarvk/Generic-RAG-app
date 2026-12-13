@@ -33,7 +33,7 @@ export function IngestionMonitor({ workspaceId }: { workspaceId: string }) {
   const { data, isLoading } = useQuery({
     queryKey: ["ingestion-jobs", workspaceId],
     queryFn: () => apiFetch<{ documents: DocSummary[] }>(
-      `/api/v1/workspaces/${workspaceId}/documents?limit=50`
+      `/api/knowledge/v1/workspaces/${workspaceId}/documents?limit=50`
     ),
     refetchInterval: 3000,
     enabled: !!workspaceId,
@@ -41,7 +41,7 @@ export function IngestionMonitor({ workspaceId }: { workspaceId: string }) {
 
   const retryMutation = useMutation({
     mutationFn: (docId: string) =>
-      apiFetch(`/api/v1/workspaces/${workspaceId}/documents/${docId}/reprocess`, { method: "POST" }),
+      apiFetch(`/api/knowledge/v1/workspaces/${workspaceId}/documents/${docId}/reprocess`, { method: "POST" }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["ingestion-jobs", workspaceId] }),
   });
 

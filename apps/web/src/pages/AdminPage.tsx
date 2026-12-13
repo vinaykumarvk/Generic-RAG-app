@@ -57,25 +57,25 @@ export function AdminPage() {
 
   const { data: providers, isLoading } = useQuery({
     queryKey: ["llm-providers"],
-    queryFn: () => apiFetch<{ providers: LlmProviderConfig[] }>("/api/v1/assistant/llm/providers").then((r) => r.providers),
+    queryFn: () => apiFetch<{ providers: LlmProviderConfig[] }>("/api/knowledge/v1/assistant/llm/providers").then((r) => r.providers),
     enabled: isAdmin && activeTab === "providers",
   });
 
   const testMutation = useMutation({
     mutationFn: (p: LlmProviderConfig) =>
-      apiPost<{ success: boolean; latencyMs: number; error?: string }>("/api/v1/assistant/llm/test", {
+      apiPost<{ success: boolean; latencyMs: number; error?: string }>("/api/knowledge/v1/assistant/llm/test", {
         provider: p.provider, apiBaseUrl: p.api_base_url, apiKeyEnc: p.api_base_url, modelId: p.model_id,
       }),
   });
 
   const createMutation = useMutation({
-    mutationFn: (data: ProviderFormData) => apiPost<{ provider: LlmProviderConfig }>("/api/v1/assistant/llm/providers", data),
+    mutationFn: (data: ProviderFormData) => apiPost<{ provider: LlmProviderConfig }>("/api/knowledge/v1/assistant/llm/providers", data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["llm-providers"] }),
   });
 
   const updateMutation = useMutation({
     mutationFn: ({ id, data }: { id: string; data: Partial<ProviderFormData> }) =>
-      apiPatch<{ provider: LlmProviderConfig }>(`/api/v1/assistant/llm/providers/${id}`, data),
+      apiPatch<{ provider: LlmProviderConfig }>(`/api/knowledge/v1/assistant/llm/providers/${id}`, data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["llm-providers"] }),
   });
 
@@ -354,11 +354,15 @@ function ProviderForm({
 
         <label className="block">
           <span className="text-sm text-text-secondary">API Key {initial ? "(leave blank to keep)" : ""}</span>
+          {/* A provider API key, not a sign-in credential (Knowledge has no password sign-in, ADR-006 D-P6-6):
+              masked text so browsers do not offer to save it as a login password. */}
           <input
-            type="password"
+            type="text"
+            autoComplete="off"
+            spellCheck={false}
             value={form.apiKeyEnc}
             onChange={(e) => set("apiKeyEnc", e.target.value)}
-            className="mt-1 block w-full px-3 py-2 bg-surface-primary border border-border-primary rounded-lg text-text-primary text-sm"
+            className="masked-secret mt-1 block w-full px-3 py-2 bg-surface-primary border border-border-primary rounded-lg text-text-primary text-sm"
           />
         </label>
 
@@ -454,7 +458,7 @@ function ProviderForm({
 function SystemSettingsPanel() {
   const { data, isLoading } = useQuery({
     queryKey: ["admin-settings"],
-    queryFn: () => apiFetch<{ settings: Record<string, Array<{ key: string; value: string; value_type: string; description: string | null; updated_at: string }>> }>("/api/v1/admin/settings"),
+    queryFn: () => apiFetch<{ settings: Record<string, Array<{ key: string; value: string; value_type: string; description: string | null; updated_at: string }>> }>("/api/knowledge/v1/admin/settings"),
   });
 
   if (isLoading) {

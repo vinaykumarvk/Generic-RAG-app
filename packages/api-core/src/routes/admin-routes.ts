@@ -1,19 +1,9 @@
 import { FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import type { QueryFn } from "../types";
-import { createUser } from "../auth/local-auth";
-import { sendError, send400, send403, send404 } from "../errors";
+import { send403, send404 } from "../errors";
 
 export interface AdminRouteDeps {
   queryFn: QueryFn;
-}
-
-function validatePasswordComplexity(pw: string): string | null {
-  if (pw.length < 12) return "Password must be at least 12 characters";
-  if (!/[A-Z]/.test(pw)) return "Password must contain an uppercase letter";
-  if (!/[a-z]/.test(pw)) return "Password must contain a lowercase letter";
-  if (!/[0-9]/.test(pw)) return "Password must contain a digit";
-  if (!/[^A-Za-z0-9]/.test(pw)) return "Password must contain a special character";
-  return null;
 }
 
 function requireAdmin(request: FastifyRequest, reply: FastifyReply): boolean {
@@ -46,25 +36,8 @@ export function createAdminRoutes(deps: AdminRouteDeps) {
       return { users: result.rows, total: result.rows.length };
     });
 
-    app.post("/api/v1/users", {
-      schema: { body: { type: "object", additionalProperties: false, required: ["username", "password", "fullName"], properties: { username: { type: "string", minLength: 3, maxLength: 100 }, password: { type: "string", minLength: 12, maxLength: 128 }, fullName: { type: "string", minLength: 1, maxLength: 200 }, userType: { type: "string" } } } },
-    }, async (request, reply) => {
-      const { username, password, fullName, userType } = request.body as { username: string; password: string; fullName: string; userType?: string };
-      const pwError = validatePasswordComplexity(password);
-      if (pwError) return send400(reply, "WEAK_PASSWORD", pwError);
-      try {
-        const user = await createUser(queryFn, { username, password, fullName, userType });
-        reply.code(201);
-        return { user };
-      } catch (err: unknown) {
-        const pgCode = typeof err === "object" && err && "code" in err ? String((err as { code?: unknown }).code) : undefined;
-        if (pgCode === "23505") {
-          return send400(reply, "USERNAME_EXISTS", "Username already taken");
-        }
-        request.log.error(err, "User creation failed");
-        return sendError(reply, 500, "INTERNAL_ERROR", "An internal error occurred");
-      }
-    });
+    // POST /api/v1/users (local user with a password) is removed: users are platform accounts and their
+    // Knowledge profile is created from the first verified access token (ADR-006 D-P6-6, OD-1).
 
     app.put("/api/v1/users/:id/role", {
       schema: {

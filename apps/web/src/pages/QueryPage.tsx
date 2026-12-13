@@ -66,7 +66,7 @@ export function QueryPage() {
     queryKey: ["conversations", workspaceId, showArchived],
     queryFn: () =>
       apiFetch<{ conversations: ConversationSummary[] }>(
-        `/api/v1/workspaces/${workspaceId}/conversations${showArchived ? "?archived=true" : ""}`
+        `/api/knowledge/v1/workspaces/${workspaceId}/conversations${showArchived ? "?archived=true" : ""}`
       ).then((r) => r.conversations),
     enabled: !!workspaceId,
   });
@@ -85,7 +85,7 @@ export function QueryPage() {
     });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => apiDelete(`/api/v1/workspaces/${workspaceId}/conversations/${id}`),
+    mutationFn: (id: string) => apiDelete(`/api/knowledge/v1/workspaces/${workspaceId}/conversations/${id}`),
     onSuccess: (_data, deletedId) => {
       // Remove from local state immediately — no refetch that could repopulate
       setDeletedIds((prev) => new Set(prev).add(deletedId));
@@ -99,7 +99,7 @@ export function QueryPage() {
 
   const patchMutation = useMutation({
     mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) =>
-      apiPatch(`/api/v1/workspaces/${workspaceId}/conversations/${id}`, body),
+      apiPatch(`/api/knowledge/v1/workspaces/${workspaceId}/conversations/${id}`, body),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["conversations"] });
     },
@@ -257,7 +257,7 @@ export function QueryPage() {
                       {conv.is_pinned ? <PinOff size={12} aria-hidden="true" /> : <Pin size={12} aria-hidden="true" />}
                       {conv.is_pinned ? "Unpin" : "Pin"}
                     </button>
-                    <button type="button" role="menuitem" onClick={(e) => { e.stopPropagation(); setMenuOpenId(null); apiFetch<{ messages: Array<{ role: string; content: string; citations?: Array<{ citation_index: number; document_title: string; page_number: number | null; excerpt: string }> }> }>(`/api/v1/workspaces/${workspaceId}/conversations/${conv.conversation_id}`).then((data) => { downloadConversationAsPdf(data.messages, conv.title || "Conversation"); }); }} className="w-full flex items-center gap-2 text-left px-3 py-1.5 text-xs hover:bg-surface-alt text-skin-base transition-colors">
+                    <button type="button" role="menuitem" onClick={(e) => { e.stopPropagation(); setMenuOpenId(null); apiFetch<{ messages: Array<{ role: string; content: string; citations?: Array<{ citation_index: number; document_title: string; page_number: number | null; excerpt: string }> }> }>(`/api/knowledge/v1/workspaces/${workspaceId}/conversations/${conv.conversation_id}`).then((data) => { downloadConversationAsPdf(data.messages, conv.title || "Conversation"); }); }} className="w-full flex items-center gap-2 text-left px-3 py-1.5 text-xs hover:bg-surface-alt text-skin-base transition-colors">
                       <Download size={12} aria-hidden="true" />
                       Export PDF
                     </button>

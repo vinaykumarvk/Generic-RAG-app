@@ -20,7 +20,7 @@ export function GraphStatsCard({ workspaceId }: { workspaceId: string }) {
     setReindexResult(null);
     try {
       const result = await apiPost<{ reindexed_nodes: number; total_nodes: number }>(
-        `/api/v1/workspaces/${workspaceId}/graph/reindex`, {}
+        `/api/knowledge/v1/workspaces/${workspaceId}/graph/reindex`, {}
       );
       setReindexResult(result);
       qc.invalidateQueries({ queryKey: ["graph-stats", workspaceId] });
@@ -34,7 +34,7 @@ export function GraphStatsCard({ workspaceId }: { workspaceId: string }) {
   const { data, isLoading, error } = useQuery({
     queryKey: ["graph-stats", workspaceId],
     queryFn: () => apiFetch<GraphStats>(
-      `/api/v1/workspaces/${workspaceId}/graph/stats`
+      `/api/knowledge/v1/workspaces/${workspaceId}/graph/stats`
     ),
     enabled: !!workspaceId,
     staleTime: 30_000,

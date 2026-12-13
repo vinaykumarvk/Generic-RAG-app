@@ -117,7 +117,7 @@ export function AwsJudgmentImport({ workspaceId }: { workspaceId: string }) {
       max_keys: kind === "files" ? "500" : "1000",
       ...params,
     });
-    return apiFetch<AwsOptionsResponse>(`/api/v1/workspaces/${workspaceId}/documents/aws-import/options?${search}`);
+    return apiFetch<AwsOptionsResponse>(`/api/knowledge/v1/workspaces/${workspaceId}/documents/aws-import/options?${search}`);
   };
 
   const yearsQuery = useQuery({
@@ -206,7 +206,7 @@ export function AwsJudgmentImport({ workspaceId }: { workspaceId: string }) {
         const option = files.find((item) => item.value === key);
         const label = option?.label || key.split("/").pop() || key;
         try {
-          const result = await apiPost<AwsImportResponse>(`/api/v1/workspaces/${workspaceId}/documents/aws-import`, {
+          const result = await apiPost<AwsImportResponse>(`/api/knowledge/v1/workspaces/${workspaceId}/documents/aws-import`, {
             repository,
             key,
             title: keys.length === 1 ? title.trim() || label : label,

@@ -108,7 +108,7 @@ export function ChatPanel({ workspaceId, conversationId, onConversationCreated }
 
   const { data: conversation, isLoading: conversationLoading } = useQuery({
     queryKey: ["conversation", conversationId],
-    queryFn: () => apiFetch<{ messages: Message[] }>(`/api/v1/workspaces/${workspaceId}/conversations/${conversationId}`),
+    queryFn: () => apiFetch<{ messages: Message[] }>(`/api/knowledge/v1/workspaces/${workspaceId}/conversations/${conversationId}`),
     enabled: !!conversationId,
   });
 
@@ -118,7 +118,7 @@ export function ChatPanel({ workspaceId, conversationId, onConversationCreated }
 
   const queryMutation = useMutation({
     mutationFn: ({ question, regenerate }: { question: string; regenerate?: boolean }) =>
-      apiPost<QueryResult>(`/api/v1/workspaces/${workspaceId}/query`, {
+      apiPost<QueryResult>(`/api/knowledge/v1/workspaces/${workspaceId}/query`, {
         question,
         conversation_id: conversationId,
         preset,
@@ -235,7 +235,7 @@ export function ChatPanel({ workspaceId, conversationId, onConversationCreated }
   const handleFeedback = async (messageId: string, level: "HELPFUL" | "PARTIALLY_HELPFUL" | "NOT_HELPFUL") => {
     setFeedbackOpen(messageId);
     try {
-      await apiPost(`/api/v1/workspaces/${workspaceId}/feedback`, {
+      await apiPost(`/api/knowledge/v1/workspaces/${workspaceId}/feedback`, {
         message_id: messageId,
         conversation_id: conversationId,
         feedback_level: level,
@@ -250,7 +250,7 @@ export function ChatPanel({ workspaceId, conversationId, onConversationCreated }
   const handleFeedbackSubmit = async (messageId: string) => {
     if (!feedbackText.trim()) return;
     try {
-      await apiPost(`/api/v1/workspaces/${workspaceId}/feedback`, {
+      await apiPost(`/api/knowledge/v1/workspaces/${workspaceId}/feedback`, {
         message_id: messageId,
         conversation_id: conversationId,
         feedback_type: "TEXT",

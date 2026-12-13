@@ -149,7 +149,7 @@ export function WorkspaceSettings({ workspaceId }: { workspaceId: string }) {
 
   const { data: workspace, isLoading } = useQuery({
     queryKey: ["workspace", workspaceId],
-    queryFn: () => apiFetch<WorkspaceDetail>(`/api/v1/workspaces/${workspaceId}`),
+    queryFn: () => apiFetch<WorkspaceDetail>(`/api/knowledge/v1/workspaces/${workspaceId}`),
     enabled: !!workspaceId,
   });
 
@@ -169,7 +169,7 @@ export function WorkspaceSettings({ workspaceId }: { workspaceId: string }) {
 
   const saveMutation = useMutation({
     mutationFn: () =>
-      apiPatch(`/api/v1/workspaces/${workspaceId}`, {
+      apiPatch(`/api/knowledge/v1/workspaces/${workspaceId}`, {
         settings: { kgOntology: { nodeTypes, edgeTypes } },
       }),
     onSuccess: () => {

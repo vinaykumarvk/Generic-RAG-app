@@ -12,16 +12,16 @@ async function seedAuth(page: Page) {
 async function installDistrictApiMocks(page: Page) {
   let judgmentFetchQueued = false;
 
-  await page.route("**/api/v1/**", async (route) => {
+  await page.route("**/api/knowledge/v1/**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     const path = url.pathname;
 
-    if (req.method() === "GET" && path === "/api/v1/users/me") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/users/me") {
       return route.fulfill({ status: 200, json: { user_id: "usr-1", full_name: "Officer User", user_type: "USER" } });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces") {
       return route.fulfill({
         status: 200,
         json: {
@@ -37,7 +37,7 @@ async function installDistrictApiMocks(page: Page) {
       });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces/ws-district") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces/ws-district") {
       return route.fulfill({
         status: 200,
         json: {
@@ -51,11 +51,11 @@ async function installDistrictApiMocks(page: Page) {
       });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces/ws-district/conversations") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces/ws-district/conversations") {
       return route.fulfill({ status: 200, json: { conversations: [] } });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces/ws-district/conversations/conv-district") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces/ws-district/conversations/conv-district") {
       return route.fulfill({
         status: 200,
         json: {
@@ -77,7 +77,7 @@ async function installDistrictApiMocks(page: Page) {
       });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces/ws-district/district/analytics/summary") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces/ws-district/district/analytics/summary") {
       return route.fulfill({
         status: 200,
         json: {
@@ -98,7 +98,7 @@ async function installDistrictApiMocks(page: Page) {
       });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces/ws-district/district/analytics/coverage") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces/ws-district/district/analytics/coverage") {
       return route.fulfill({
         status: 200,
         json: {
@@ -119,21 +119,21 @@ async function installDistrictApiMocks(page: Page) {
       });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces/ws-district/district/analytics/volume") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces/ws-district/district/analytics/volume") {
       return route.fulfill({
         status: 200,
         json: { bucket: "month", volume: [{ bucket: "2026-01-01", state_code: 9, district_code: 101, total_cases: 1200, criminal_targets: 750, text_available: 300 }] },
       });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces/ws-district/district/analytics/outcomes") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces/ws-district/district/analytics/outcomes") {
       return route.fulfill({
         status: 200,
         json: { outcomes: [{ disposition: "convicted", total_cases: 430, criminal_targets: 430, text_available: 150, avg_delay_days: 240 }] },
       });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces/ws-district/district/analytics/source-performance") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces/ws-district/district/analytics/source-performance") {
       return route.fulfill({
         status: 200,
         json: {
@@ -148,7 +148,7 @@ async function installDistrictApiMocks(page: Page) {
       });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces/ws-district/district/cases") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces/ws-district/district/cases") {
       return route.fulfill({
         status: 200,
         json: {
@@ -192,7 +192,7 @@ async function installDistrictApiMocks(page: Page) {
       });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces/ws-district/district/cases/case-district-1") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces/ws-district/district/cases/case-district-1") {
       return route.fulfill({
         status: 200,
         json: {
@@ -266,7 +266,7 @@ async function installDistrictApiMocks(page: Page) {
       });
     }
 
-    if (req.method() === "POST" && path === "/api/v1/workspaces/ws-district/district/cases/case-district-1/fetch-judgment") {
+    if (req.method() === "POST" && path === "/api/knowledge/v1/workspaces/ws-district/district/cases/case-district-1/fetch-judgment") {
       judgmentFetchQueued = true;
       return route.fulfill({
         status: 200,
@@ -307,7 +307,7 @@ async function installDistrictApiMocks(page: Page) {
       });
     }
 
-    if (req.method() === "POST" && path === "/api/v1/workspaces/ws-district/query") {
+    if (req.method() === "POST" && path === "/api/knowledge/v1/workspaces/ws-district/query") {
       return route.fulfill({
         status: 200,
         json: {
@@ -347,7 +347,7 @@ test.describe("District court analytics and routing", () => {
   });
 
   test("dashboard shows metadata, translation, and source coverage", async ({ page }) => {
-    await page.goto("/workspace/ws-district/district-analytics");
+    await page.goto("/knowledge/workspace/ws-district/district-analytics");
 
     await expect(page.getByRole("heading", { name: "District Analytics" })).toBeVisible();
     await expect(page.getByText("Metadata Cases")).toBeVisible();
@@ -358,7 +358,7 @@ test.describe("District court analytics and routing", () => {
   });
 
   test("case details expand inline and show judgment fetch progress", async ({ page }) => {
-    await page.goto("/workspace/ws-district/district-analytics");
+    await page.goto("/knowledge/workspace/ws-district/district-analytics");
     await page.getByRole("button", { name: "Load Filtered" }).click();
 
     const caseRow = page.getByRole("row").filter({ hasText: "UPLK041081982015" }).first();
@@ -380,7 +380,7 @@ test.describe("District court analytics and routing", () => {
   });
 
   test("chat aggregate question returns district analytics answer without citations", async ({ page }) => {
-    await page.goto("/workspace/ws-district/query");
+    await page.goto("/knowledge/workspace/ws-district/query");
     const input = page.getByPlaceholder(/ask a question about your documents/i);
     await expect(input).toBeVisible();
     await input.fill("How many district court POCSO cases have text coverage?");

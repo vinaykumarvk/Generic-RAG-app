@@ -18,29 +18,6 @@ export function createTestHelpers(config: TestHelperConfig) {
     return app;
   }
 
-  async function getAuthToken(
-    app: FastifyInstance,
-    username = "admin",
-    password = "password",
-  ): Promise<string> {
-    const res = await app.inject({
-      method: "POST",
-      url: "/api/v1/auth/login",
-      payload: { username, password },
-    });
-    const setCookieHeader = Array.isArray(res.headers["set-cookie"])
-      ? res.headers["set-cookie"][0]
-      : res.headers["set-cookie"];
-    const cookieMatch = setCookieHeader?.match(/^[^=]+=([^;]+)/);
-
-    if (!cookieMatch?.[1]) {
-      throw new Error(
-        `getAuthToken failed for ${username}: ${res.statusCode} – missing auth cookie`,
-      );
-    }
-    return cookieMatch[1];
-  }
-
   async function authInject(
     app: FastifyInstance,
     token: string,
@@ -60,16 +37,13 @@ export function createTestHelpers(config: TestHelperConfig) {
 
   async function isDatabaseReady(app: FastifyInstance): Promise<boolean> {
     try {
-      const res = await app.inject({
-        method: "POST",
-        url: "/api/v1/auth/login",
-        payload: { username: "admin", password: "password" },
-      });
+      const res = await app.inject({ method: "GET", url: "/ready" });
       return res.statusCode === 200;
     } catch {
       return false;
     }
   }
 
-  return { buildTestApp, getAuthToken, authInject, isDatabaseReady };
+  // Tokens are platform access tokens minted by the caller (sign-in is the platform's only, ADR-006 D-P6-6).
+  return { buildTestApp, authInject, isDatabaseReady };
 }

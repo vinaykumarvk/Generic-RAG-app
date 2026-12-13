@@ -84,24 +84,24 @@ let documentsFetchCount = 0;
 async function installApiMocks(page: Page) {
   documentsFetchCount = 0;
 
-  await page.route("**/api/v1/**", async (route) => {
+  await page.route("**/api/knowledge/v1/**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     const path = url.pathname;
 
-    if (req.method() === "GET" && path === "/api/v1/users/me") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/users/me") {
       return route.fulfill({ status: 200, json: mockUser });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces") {
       return route.fulfill({ status: 200, json: { workspaces: [mockWorkspace] } });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces/ws-1") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces/ws-1") {
       return route.fulfill({ status: 200, json: mockWorkspace });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces/ws-1/documents") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces/ws-1/documents") {
       documentsFetchCount++;
       return route.fulfill({
         status: 200,
@@ -110,7 +110,7 @@ async function installApiMocks(page: Page) {
     }
 
     // POST upload
-    if (req.method() === "POST" && path === "/api/v1/workspaces/ws-1/documents") {
+    if (req.method() === "POST" && path === "/api/knowledge/v1/workspaces/ws-1/documents") {
       return route.fulfill({
         status: 201,
         json: { document_id: "doc-new", status: "UPLOADED" },
@@ -132,7 +132,7 @@ test.describe("IntelliRAG Documents (TC-FR001 / TC-FR017)", () => {
   });
 
   test("upload page shows drag-drop zone (TC-FR017-01)", async ({ page }) => {
-    await page.goto("/workspace/ws-1/documents");
+    await page.goto("/knowledge/workspace/ws-1/documents");
 
     // Page heading
     await expect(page.getByRole("heading", { name: /documents/i })).toBeVisible({ timeout: 10000 });
@@ -147,7 +147,7 @@ test.describe("IntelliRAG Documents (TC-FR001 / TC-FR017)", () => {
   });
 
   test("document list shows status badges (TC-FR017-02)", async ({ page }) => {
-    await page.goto("/workspace/ws-1/documents");
+    await page.goto("/knowledge/workspace/ws-1/documents");
     await expect(page.getByRole("heading", { name: /documents/i })).toBeVisible({ timeout: 10000 });
 
     // Column headers
@@ -167,7 +167,7 @@ test.describe("IntelliRAG Documents (TC-FR001 / TC-FR017)", () => {
   });
 
   test("document list auto-refreshes via polling (TC-FR017-03)", async ({ page }) => {
-    await page.goto("/workspace/ws-1/documents");
+    await page.goto("/knowledge/workspace/ws-1/documents");
     await expect(page.getByRole("heading", { name: /documents/i })).toBeVisible({ timeout: 10000 });
 
     // Wait for the first render to fetch documents
@@ -194,7 +194,7 @@ test.describe("IntelliRAG Documents (TC-FR001 / TC-FR017)", () => {
   });
 
   test("upload button triggers file picker (TC-FR017-04)", async ({ page }) => {
-    await page.goto("/workspace/ws-1/documents");
+    await page.goto("/knowledge/workspace/ws-1/documents");
     await expect(page.getByRole("heading", { name: /documents/i })).toBeVisible({ timeout: 10000 });
 
     // The hidden file input is inside the drag-drop zone. The zone acts as the

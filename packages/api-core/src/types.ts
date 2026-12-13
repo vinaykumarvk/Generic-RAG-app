@@ -9,6 +9,16 @@ export interface AuthPayload {
   jti: string;
   unitId: string | null;
   unit_id?: string | null;
+  /** Platform username (token preferred_username) — the profile key (D-P1-8). */
+  username?: string;
+  /** Platform subject (token sub). */
+  platformSub?: string;
+  /** Sensitivity clearance derived from the token's roles (no clearance claim exists). */
+  clearance?: string;
+  /** The token's hierarchy scope. */
+  scope?: { tenant: string; nodes: string[] };
+  /** Local profile status (DISABLED/ARCHIVED profiles are refused). */
+  profileStatus?: string;
 }
 
 /** User record returned from authentication/creation. */

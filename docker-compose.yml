@@ -51,7 +51,10 @@ services:
       API_HOST: "0.0.0.0"
       DATABASE_URL: ${DATABASE_URL:-postgres://intellirag:intellirag@postgres:5432/intellirag}
       DATABASE_SSL: "false"
-      JWT_SECRET: "${INTELLIRAG_JWT_SECRET:?Set INTELLIRAG_JWT_SECRET in .env}"
+      # Sign-in is the platform's (ADR-006 D-P6-6): the API verifies platform access tokens against the platform JWKS.
+      PLATFORM_TOKEN_JWKS_URL: "${PLATFORM_TOKEN_JWKS_URL:?Set PLATFORM_TOKEN_JWKS_URL (platform-api /api/v1/platform/.well-known/jwks.json)}"
+      PLATFORM_TOKEN_ISSUER: "${PLATFORM_TOKEN_ISSUER:-platform-api}"
+      PLATFORM_TOKEN_AUDIENCE: knowledge
       ALLOWED_ORIGINS: "http://localhost:5173,http://localhost:3000"
       STORAGE_BASE_DIR: /app/uploads
       OLLAMA_BASE_URL: http://ollama:11434

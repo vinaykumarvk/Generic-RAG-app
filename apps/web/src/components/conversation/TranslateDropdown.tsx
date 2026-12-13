@@ -36,7 +36,7 @@ export function TranslateDropdown({ workspaceId, sourceType, sourceId }: Transla
 
   const translateMutation = useMutation({
     mutationFn: (targetLanguage: string) =>
-      apiPost<TranslationResult>(`/api/v1/workspaces/${workspaceId}/translations`, {
+      apiPost<TranslationResult>(`/api/knowledge/v1/workspaces/${workspaceId}/translations`, {
         source_type: sourceType,
         source_id: sourceId,
         target_language: targetLanguage,

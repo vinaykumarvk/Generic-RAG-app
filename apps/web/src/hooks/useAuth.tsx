@@ -1,10 +1,16 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from "react";
-import { apiPost, buildApiUrl } from "@/lib/api";
+import { apiFetch, platformSession } from "@/lib/api";
+import { leaveToPlatform } from "@/lib/platform-session";
 
+/**
+ * The signed-in user's Knowledge profile (ADR-006 D-P6-6, OD-1). Knowledge has no sign-in of its own: the platform
+ * signs the user in and sets the pp_at_knowledge access cookie; the profile is created from the first verified request.
+ * A 401 is handled by lib/api.ts (D-P1-3: refresh once on TOKEN_EXPIRED, otherwise the platform login page).
+ */
 interface AuthUser {
   user_id: string;
   username: string;
-  email: string;
+  email: string | null;
   full_name: string;
   user_type: string;
 }
@@ -12,7 +18,7 @@ interface AuthUser {
 interface AuthContextValue {
   user: AuthUser | null;
   isLoading: boolean;
-  login: (username: string, password: string) => Promise<void>;
+  /** Leaves Knowledge for the platform, where the platform session is ended. */
   logout: () => Promise<void>;
   isAdmin: boolean;
 }
@@ -29,17 +35,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     async function bootstrapAuth() {
       try {
-        const res = await fetch(buildApiUrl("/api/v1/users/me"), { credentials: "include" });
-        if (!res.ok) {
-          if (res.status !== 401) {
-            throw new Error(`Failed to load current user (${res.status})`);
-          }
-          if (!cancelled) setUser(null);
-          return;
-        }
-        const currentUser = await res.json() as AuthUser | null;
+        const currentUser = await apiFetch<AuthUser | null>("/api/knowledge/v1/users/me");
         if (!cancelled) setUser(currentUser);
       } catch {
+        // A 401 has already sent the browser to the platform login; anything else shows the sign-in notice.
         if (!cancelled) setUser(null);
       } finally {
         if (!cancelled) setIsLoading(false);
@@ -50,26 +49,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => { cancelled = true; };
   }, []);
 
-  const login = useCallback(async (username: string, password: string) => {
-    const result = await apiPost<{ user: AuthUser }>("/api/v1/auth/login", { username, password });
-    localStorage.removeItem("intellirag_token");
-    setUser(result.user);
-  }, []);
-
   const logout = useCallback(async () => {
-    try {
-      await apiPost<{ success: boolean }>("/api/v1/auth/logout", {});
-    } catch {
-      // Clear local auth state even if logout confirmation fails.
-    }
     localStorage.removeItem("intellirag_token");
     setUser(null);
+    leaveToPlatform(platformSession);
   }, []);
 
   const isAdmin = user?.user_type === "ADMIN";
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, logout, isAdmin }}>
+    <AuthContext.Provider value={{ user, isLoading, logout, isAdmin }}>
       {children}
     </AuthContext.Provider>
   );

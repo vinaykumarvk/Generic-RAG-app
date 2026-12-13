@@ -56,34 +56,34 @@ async function seedAuth(page: Page) {
 }
 
 async function installApiMocks(page: Page) {
-  await page.route("**/api/v1/**", async (route) => {
+  await page.route("**/api/knowledge/v1/**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     const path = url.pathname;
 
-    if (req.method() === "GET" && path === "/api/v1/users/me") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/users/me") {
       return route.fulfill({ status: 200, json: mockUser });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces") {
       return route.fulfill({
         status: 200,
         json: { workspaces: [mockWorkspace] },
       });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces/ws-1") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces/ws-1") {
       return route.fulfill({ status: 200, json: mockWorkspace });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces/ws-1/documents") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces/ws-1/documents") {
       return route.fulfill({
         status: 200,
         json: { documents: [], total: 0 },
       });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces/ws-1/conversations") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces/ws-1/conversations") {
       return route.fulfill({
         status: 200,
         json: { conversations: [] },
@@ -109,48 +109,11 @@ async function runAxeScan(page: Page) {
 // ---------------------------------------------------------------------------
 
 test.describe("IntelliRAG Accessibility", () => {
-  test("login page has no critical WCAG violations", async ({ page }) => {
-    // No auth needed — login page is the unauthenticated landing page
-    await page.route("**/api/v1/**", async (route) => {
-      return route.fulfill({ status: 404, json: {} });
-    });
-
-    await page.goto("/login");
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 10000 });
-
-    const violations = await runAxeScan(page);
-    expect(violations, formatViolations(violations)).toEqual([]);
-  });
-
-  test("login page supports keyboard focus progression", async ({ page }) => {
-    await page.route("**/api/v1/**", async (route) => {
-      return route.fulfill({ status: 404, json: {} });
-    });
-
-    await page.goto("/login");
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible({ timeout: 10000 });
-
-    // Press Tab — focus should move to the username input
-    await page.keyboard.press("Tab");
-
-    const activeElement = await page.evaluate(() => {
-      const active = document.activeElement;
-      return {
-        tagName: active?.tagName || null,
-        type: (active as HTMLInputElement)?.type || null,
-      };
-    });
-
-    // Should focus an input, not remain on BODY
-    expect(activeElement.tagName).not.toBe("BODY");
-    expect(activeElement.tagName).toBe("INPUT");
-  });
-
   test("dashboard page has no critical WCAG violations", async ({ page }) => {
     await seedAuth(page);
     await installApiMocks(page);
 
-    await page.goto("/");
+    await page.goto("/knowledge/");
     await expect(page.getByRole("heading", { name: /workspaces/i })).toBeVisible({ timeout: 10000 });
 
     const violations = await runAxeScan(page);
@@ -161,7 +124,7 @@ test.describe("IntelliRAG Accessibility", () => {
     await seedAuth(page);
     await installApiMocks(page);
 
-    await page.goto("/workspace/ws-1/documents");
+    await page.goto("/knowledge/workspace/ws-1/documents");
     await expect(page.getByRole("heading", { name: /documents/i })).toBeVisible({ timeout: 10000 });
 
     const violations = await runAxeScan(page);
@@ -172,7 +135,7 @@ test.describe("IntelliRAG Accessibility", () => {
     await seedAuth(page);
     await installApiMocks(page);
 
-    await page.goto("/workspace/ws-1/query");
+    await page.goto("/knowledge/workspace/ws-1/query");
     await expect(page.getByPlaceholder(/ask a question about your documents/i)).toBeVisible({ timeout: 10000 });
 
     const violations = await runAxeScan(page);

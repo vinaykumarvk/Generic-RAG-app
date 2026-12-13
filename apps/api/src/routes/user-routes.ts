@@ -3,7 +3,7 @@
  */
 
 import { FastifyInstance } from "fastify";
-import { send400, send404, hashPassword } from "@puda/api-core";
+import { send400, send404 } from "@puda/api-core";
 import type { QueryFn, GetClientFn, LlmProvider } from "@puda/api-core";
 
 export interface UserRouteDeps {
@@ -46,38 +46,8 @@ export function createUserRoutes(app: FastifyInstance, deps: UserRouteDeps) {
     return result.rows[0];
   });
 
-  // Create user (admin only)
-  app.post("/api/v1/users", async (request, reply) => {
-    if (request.authUser?.userType !== "ADMIN") {
-      reply.code(403);
-      return { error: "FORBIDDEN", message: "Admin access required" };
-    }
-
-    const { username, email, full_name, password, user_type } = request.body as {
-      username: string; email: string; full_name: string; password: string; user_type?: string;
-    };
-
-    if (!username || !email || !full_name || !password) {
-      return send400(reply, "username, email, full_name, and password are required");
-    }
-
-    const existing = await queryFn(
-      "SELECT 1 FROM user_account WHERE username = $1 OR email = $2",
-      [username, email]
-    );
-    if (existing.rows.length > 0) return send400(reply, "Username or email already exists");
-
-    const password_hash = await hashPassword(password);
-    const result = await queryFn(
-      `INSERT INTO user_account (username, email, full_name, password_hash, user_type)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING user_id, username, email, full_name, user_type, status, created_at`,
-      [username, email, full_name, password_hash, user_type || "MEMBER"]
-    );
-
-    reply.code(201);
-    return result.rows[0];
-  });
+  // POST /api/v1/users (create a user with a password) is removed: users are platform accounts and their profile is
+  // created from the first verified access token (ADR-006 D-P6-6, OD-1).
 
   // Update user
   app.patch<{ Params: { id: string } }>("/api/v1/users/:id", async (request, reply) => {

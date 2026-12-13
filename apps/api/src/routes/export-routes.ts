@@ -49,7 +49,7 @@ export function createExportRoutes(app: FastifyInstance, deps: { queryFn: QueryF
       );
 
       // FR-022: Apply masking for restricted content
-      const userClearance = (request.authUser as { sensitivityClearance?: string })?.sensitivityClearance || "INTERNAL";
+      const userClearance = request.authUser?.clearance || "INTERNAL";
       const needsMasking = userClearance === "PUBLIC" || userClearance === "INTERNAL";
 
       const messages: ExportMessage[] = messagesResult.rows.map((msg: Record<string, unknown>) => {

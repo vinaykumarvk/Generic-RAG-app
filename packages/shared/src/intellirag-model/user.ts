@@ -16,11 +16,12 @@ export type UserSensitivityClearance = z.infer<typeof UserSensitivityClearanceSc
 export const UserSchema = z.object({
   user_id: z.string().uuid(),
   username: z.string().min(3).max(100),
-  email: z.string().email(),
+  /** Platform username (token preferred_username): the profile key (ADR-006 D-P6-6, D-P1-8). */
+  platform_username: z.string().min(1).max(256).nullable().optional(),
+  email: z.string().email().nullable(),
   full_name: z.string().min(1).max(200),
   user_type: RagUserTypeSchema.default("MEMBER"),
   status: UserStatusSchema.default("ACTIVE"),
-  password_hash: z.string().optional(),
   avatar_url: z.string().url().optional(),
   last_login_at: z.string().datetime().optional(),
   archived_at: z.string().datetime().optional(),
@@ -32,14 +33,7 @@ export const UserSchema = z.object({
 });
 export type User = z.infer<typeof UserSchema>;
 
-export const CreateUserSchema = z.object({
-  username: z.string().min(3).max(100),
-  email: z.string().email(),
-  full_name: z.string().min(1).max(200),
-  password: z.string().min(8),
-  user_type: RagUserTypeSchema.optional(),
-});
-export type CreateUser = z.infer<typeof CreateUserSchema>;
+// Users are platform accounts; there is no local user creation (ADR-006 D-P6-6, OD-1).
 
 export const WorkspaceMemberSchema = z.object({
   workspace_id: z.string().uuid(),

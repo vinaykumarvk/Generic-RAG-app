@@ -10,16 +10,16 @@ async function seedAuth(page: Page) {
 }
 
 async function installJudgmentApiMocks(page: Page) {
-  await page.route("**/api/v1/**", async (route) => {
+  await page.route("**/api/knowledge/v1/**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     const path = url.pathname;
 
-    if (req.method() === "GET" && path === "/api/v1/users/me") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/users/me") {
       return route.fulfill({ status: 200, json: { user_id: "usr-1", full_name: "Officer User", user_type: "USER" } });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces") {
       return route.fulfill({
         status: 200,
         json: {
@@ -35,7 +35,7 @@ async function installJudgmentApiMocks(page: Page) {
       });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces/ws-judgments") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces/ws-judgments") {
       return route.fulfill({
         status: 200,
         json: {
@@ -49,11 +49,11 @@ async function installJudgmentApiMocks(page: Page) {
       });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces/ws-judgments/conversations") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces/ws-judgments/conversations") {
       return route.fulfill({ status: 200, json: { conversations: [] } });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces/ws-judgments/conversations/conv-judgment") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces/ws-judgments/conversations/conv-judgment") {
       return route.fulfill({
         status: 200,
         json: {
@@ -90,7 +90,7 @@ async function installJudgmentApiMocks(page: Page) {
       });
     }
 
-    if (req.method() === "POST" && path === "/api/v1/workspaces/ws-judgments/query") {
+    if (req.method() === "POST" && path === "/api/knowledge/v1/workspaces/ws-judgments/query") {
       return route.fulfill({
         status: 200,
         json: {
@@ -128,7 +128,7 @@ async function installJudgmentApiMocks(page: Page) {
       });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces/ws-judgments/messages/msg-judgment/trace") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces/ws-judgments/messages/msg-judgment/trace") {
       return route.fulfill({
         status: 200,
         json: {
@@ -217,7 +217,7 @@ test.describe("Judgment triad retrieval", () => {
   });
 
   test("officer can inspect wiki, graph, and raw judgment evidence", async ({ page }) => {
-    await page.goto("/workspace/ws-judgments/query");
+    await page.goto("/knowledge/workspace/ws-judgments/query");
     await page.getByPlaceholder(/ask a question/i).fill("What is the doctrine on NDPS Section 50?");
     await page.getByRole("button", { name: /send/i }).click();
 

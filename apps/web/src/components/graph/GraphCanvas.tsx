@@ -102,7 +102,7 @@ export function GraphCanvas({ workspaceId, typeFilter, searchTerm, hops, onNodeS
       if (searchTerm) nodeParams.set("search", searchTerm);
 
       const nodesResult = await apiFetch<{ nodes: GraphNode[] }>(
-        `/api/v1/workspaces/${workspaceId}/graph/nodes?${nodeParams.toString()}`
+        `/api/knowledge/v1/workspaces/${workspaceId}/graph/nodes?${nodeParams.toString()}`
       );
       if (nodesResult.nodes.length === 0) return { nodes: [], edges: [] };
 
@@ -113,7 +113,7 @@ export function GraphCanvas({ workspaceId, typeFilter, searchTerm, hops, onNodeS
       const exploreResults = await Promise.all(
         seedIds.map((id) =>
           apiFetch<GraphData>(
-            `/api/v1/workspaces/${workspaceId}/graph/explore?node_id=${id}&hops=${hops}&limit=${exploreLimit}`
+            `/api/knowledge/v1/workspaces/${workspaceId}/graph/explore?node_id=${id}&hops=${hops}&limit=${exploreLimit}`
           )
         )
       );

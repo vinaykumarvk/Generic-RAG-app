@@ -20,7 +20,7 @@ function formatLatency(latency: number | null): string {
 export function AnalyticsDashboard({ workspaceId }: { workspaceId: string }) {
   const { data, isLoading } = useQuery({
     queryKey: ["analytics", workspaceId],
-    queryFn: () => apiFetch<Analytics>(`/api/v1/workspaces/${workspaceId}/analytics`),
+    queryFn: () => apiFetch<Analytics>(`/api/knowledge/v1/workspaces/${workspaceId}/analytics`),
     enabled: !!workspaceId,
   });
 

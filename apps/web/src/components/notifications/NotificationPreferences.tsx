@@ -29,12 +29,12 @@ export function NotificationPreferences() {
 
   const { data, isLoading } = useQuery({
     queryKey: ["notification-preferences"],
-    queryFn: () => apiFetch<{ preferences: NotificationPref[] }>("/api/v1/notifications/preferences"),
+    queryFn: () => apiFetch<{ preferences: NotificationPref[] }>("/api/knowledge/v1/notifications/preferences"),
   });
 
   const toggleMutation = useMutation({
     mutationFn: (pref: { event_type: string; channel: string; enabled: boolean }) =>
-      apiPatch("/api/v1/notifications/preferences", pref),
+      apiPatch("/api/knowledge/v1/notifications/preferences", pref),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["notification-preferences"] }),
   });
 

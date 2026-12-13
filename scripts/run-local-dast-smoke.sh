@@ -28,7 +28,7 @@ fi
 echo "[LOCAL_DAST] Starting API for scan target ${TARGET_URL}"
 NODE_ENV=test \
 VITEST=true \
-JWT_SECRET=dast-local-secret \
+PLATFORM_TOKEN_JWKS_URL=http://127.0.0.1:9/jwks.json \
 ALLOWED_ORIGINS=http://localhost:5173 \
 API_PORT="${API_PORT}" \
 npm --workspace apps/api exec tsx src/index.ts >"${API_LOG_PATH}" 2>&1 &

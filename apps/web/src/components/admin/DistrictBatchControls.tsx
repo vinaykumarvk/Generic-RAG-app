@@ -79,13 +79,13 @@ export function DistrictBatchControls({ workspaceId }: { workspaceId: string }) 
 
   const filterOptions = useQuery({
     queryKey: ["district-filter-options", workspaceId],
-    queryFn: () => apiFetch<FilterOptions>(`/api/v1/workspaces/${workspaceId}/district/analytics/filter-options`),
+    queryFn: () => apiFetch<FilterOptions>(`/api/knowledge/v1/workspaces/${workspaceId}/district/analytics/filter-options`),
     enabled: !!workspaceId,
   });
 
   const stageCounts = useQuery({
     queryKey: ["district-stage-counts", workspaceId],
-    queryFn: () => apiFetch<StageCounts>(`/api/v1/workspaces/${workspaceId}/district/stage-counts`),
+    queryFn: () => apiFetch<StageCounts>(`/api/knowledge/v1/workspaces/${workspaceId}/district/stage-counts`),
     enabled: !!workspaceId,
     refetchInterval: (query) => {
       const c = query.state.data as StageCounts | undefined;
@@ -95,7 +95,7 @@ export function DistrictBatchControls({ workspaceId }: { workspaceId: string }) 
 
   const jobsQuery = useQuery({
     queryKey: ["district-batch-jobs", workspaceId],
-    queryFn: () => apiFetch<{ jobs: BatchJob[] }>(`/api/v1/workspaces/${workspaceId}/district/batch-jobs`),
+    queryFn: () => apiFetch<{ jobs: BatchJob[] }>(`/api/knowledge/v1/workspaces/${workspaceId}/district/batch-jobs`),
     enabled: !!workspaceId,
     refetchInterval: (query) => {
       const jobs = (query.state.data as { jobs: BatchJob[] } | undefined)?.jobs;
@@ -113,21 +113,21 @@ export function DistrictBatchControls({ workspaceId }: { workspaceId: string }) 
       const body: Record<string, unknown> = { limit: Number(seedLimit) || 1000 };
       if (seedState) body.state_code = Number(seedState);
       if (seedYear) body.year = Number(seedYear);
-      return apiPost(`/api/v1/workspaces/${workspaceId}/district/seed`, body);
+      return apiPost(`/api/knowledge/v1/workspaces/${workspaceId}/district/seed`, body);
     },
     onSuccess: () => { addToast("Fetch job queued", "success"); invalidateJobs(); },
     onError: (err: Error) => addToast(err.message || "Failed to queue fetch job", "error"),
   });
 
   const processMutation = useMutation({
-    mutationFn: () => apiPost(`/api/v1/workspaces/${workspaceId}/district/process`, { limit: Number(processLimit) || 100 }),
+    mutationFn: () => apiPost(`/api/knowledge/v1/workspaces/${workspaceId}/district/process`, { limit: Number(processLimit) || 100 }),
     onSuccess: () => { addToast("Processing job queued", "success"); invalidateJobs(); },
     onError: (err: Error) => addToast(err.message || "Failed to queue processing job", "error"),
   });
 
   const discoverMutation = useMutation({
     mutationFn: () =>
-      apiPost(`/api/v1/workspaces/${workspaceId}/district/discover`, {
+      apiPost(`/api/knowledge/v1/workspaces/${workspaceId}/district/discover`, {
         state: discover.state,
         establishment: discover.establishment,
         court_code: Number(discover.court_code),

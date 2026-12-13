@@ -43,7 +43,7 @@ export function QueryVolumeChart({ workspaceId }: { workspaceId: string }) {
     queryKey: ["query-volume", workspaceId, days],
     queryFn: () =>
       apiFetch<QueryVolumeResponse>(
-        `/api/v1/workspaces/${workspaceId}/analytics/query-volume?days=${days}`
+        `/api/knowledge/v1/workspaces/${workspaceId}/analytics/query-volume?days=${days}`
       ),
     enabled: !!workspaceId,
   });

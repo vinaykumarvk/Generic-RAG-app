@@ -7,11 +7,9 @@ import { Pool } from "pg";
 import {
   createApp,
   createAuthMiddleware,
-  createAuthRoutes,
   createLlmConfigRoutes,
   createAuditLogger,
   createLlmProvider,
-  hashPassword,
   logInfo,
   logWarn,
   logError,
@@ -67,7 +65,8 @@ function validateStorageSafety(): void {
 
 // FR-NFR: Env var validation at startup — fail hard on missing vars, never silently fallback
 function validateEnv(): void {
-  const required = ["DATABASE_URL", "JWT_SECRET"];
+  // Sign-in is the platform's only (ADR-006 D-P6-6): the API verifies platform access tokens against the platform JWKS.
+  const required = ["DATABASE_URL", "PLATFORM_TOKEN_JWKS_URL"];
 
   const missing = required.filter((key) => !process.env[key]);
   if (missing.length > 0) {
@@ -82,50 +81,6 @@ function validateEnv(): void {
   logInfo("Environment validated", {
     DATABASE_URL: process.env.DATABASE_URL?.replace(/\/\/.*@/, "//<credentials>@"),
   });
-}
-
-// FR-001: Bootstrap admin user on startup
-async function bootstrapAdmin(queryFn: (text: string, params?: unknown[]) => Promise<{ rows: unknown[] }>): Promise<void> {
-  try {
-    const email = process.env.ADMIN_EMAIL || "admin@intellirag.local";
-    const password = process.env.ADMIN_PASSWORD || "password123";
-    const hash = await hashPassword(password);
-
-    const adminCheck = await queryFn(
-      "SELECT user_id FROM user_account WHERE user_type = 'ADMIN' LIMIT 1",
-      []
-    );
-
-    if (adminCheck.rows.length > 0) {
-      // Log current admin state for debugging
-      const adminInfo = await queryFn(
-        "SELECT user_id, username, email, status, is_active, failed_login_attempts, locked_until FROM user_account WHERE user_type = 'ADMIN'",
-        []
-      );
-      logInfo("Existing admin user(s)", { admins: adminInfo.rows });
-
-      // Ensure admin password is synced and account is unlocked (match by user_type only)
-      const updateResult = await queryFn(
-        `UPDATE user_account
-         SET password_hash = $1, failed_login_attempts = 0, locked_until = NULL, status = 'ACTIVE', is_active = true
-         WHERE user_type = 'ADMIN'
-         RETURNING username`,
-        [hash]
-      );
-      logInfo("Bootstrap admin password synced and account unlocked", { updated: updateResult.rows });
-      return;
-    }
-
-    await queryFn(
-      `INSERT INTO user_account (username, email, full_name, password_hash, user_type, status)
-       VALUES ($1, $2, $3, $4, 'ADMIN', 'ACTIVE')
-       ON CONFLICT (email) DO NOTHING`,
-      [email.split("@")[0], email, "System Admin", hash]
-    );
-    logInfo("Bootstrap admin user created", { email });
-  } catch (err) {
-    logWarn("Bootstrap admin check failed (non-fatal)", { error: String(err) });
-  }
 }
 
 // Bootstrap LLM providers: Qwen/OpenRouter as default, GPT-5.2 for answer regeneration, Gemini for KG extraction
@@ -318,13 +273,6 @@ async function main() {
 
   const getClient = async () => pool.connect();
 
-  // Bootstrap admin if no admin exists (FR-001)
-  if (isTruthy(process.env.SKIP_BOOTSTRAP_ADMIN)) {
-    logWarn("Bootstrap admin skipped by SKIP_BOOTSTRAP_ADMIN");
-  } else {
-    await bootstrapAdmin(queryFn);
-  }
-
   // Bootstrap LLM providers (Qwen/OpenRouter default, Gemini → KG_EXTRACTION)
   if (isTruthy(process.env.SKIP_BOOTSTRAP_PROVIDERS)) {
     logWarn("Bootstrap providers skipped by SKIP_BOOTSTRAP_PROVIDERS");
@@ -334,12 +282,16 @@ async function main() {
 
   const llmProvider = createLlmProvider({ queryFn });
 
+  // Platform access tokens only (pp_at_knowledge cookie or Bearer), verified against PLATFORM_TOKEN_JWKS_URL.
   const authMiddleware = createAuthMiddleware({
     queryFn,
-    cookieName: "intellirag_session",
-    defaultDevSecret: process.env.JWT_SECRET!,
-    publicRoutes: ["/health", "/ready", "/docs", "/api/v1/auth/login", "/api/v1/auth/refresh"],
+    publicRoutes: ["/health", "/ready", "/docs"],
   });
+  if (!authMiddleware.verifier.configured) {
+    logError(
+      "PLATFORM_TOKEN_JWKS_URL is not allowed here (https, or plain http on a single-label host only in development/test); every API request will be refused",
+    );
+  }
 
   const auditLogger = createAuditLogger({
     queryFn,
@@ -368,10 +320,6 @@ async function main() {
       const deps = { queryFn, getClient, llmProvider, storageProvider };
       // FR-004: Increase bodyLimit to 250MB
       await app.register(import("@fastify/multipart"), { limits: { fileSize: 262_144_000 } });
-
-      // Auth routes (login, logout, me, refresh)
-      const authRoutes = createAuthRoutes({ queryFn, auth: authMiddleware });
-      await app.register(authRoutes);
 
       // LLM config routes (provider management, system prompts)
       const llmConfigRoutes = createLlmConfigRoutes({ queryFn, llmProvider });

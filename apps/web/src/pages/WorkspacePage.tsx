@@ -20,7 +20,7 @@ export function WorkspacePage() {
         cache: { hit_rate: number; total: number };
         latency: { avg_ms: number };
         period_days: number;
-      }>(`/api/v1/workspaces/${workspaceId}/analytics?days=7`),
+      }>(`/api/knowledge/v1/workspaces/${workspaceId}/analytics?days=7`),
     enabled: !!workspaceId,
   });
 

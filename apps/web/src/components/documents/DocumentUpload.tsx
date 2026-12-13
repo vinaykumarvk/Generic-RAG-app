@@ -133,7 +133,7 @@ export function DocumentUpload({ workspaceId }: DocumentUploadProps) {
     }
 
     return apiUpload(
-      `/api/v1/workspaces/${workspaceId}/documents`,
+      `/api/knowledge/v1/workspaces/${workspaceId}/documents`,
       formData,
       { onProgress }
     ).catch((error) => {
@@ -626,7 +626,7 @@ export function DocumentUpload({ workspaceId }: DocumentUploadProps) {
               if (meta.language) formData.append("language", meta.language);
             }
             try {
-              await apiFetch(`/api/v1/workspaces/${workspaceId}/documents?force=true`, {
+              await apiFetch(`/api/knowledge/v1/workspaces/${workspaceId}/documents?force=true`, {
                 method: "POST",
                 body: formData,
               });

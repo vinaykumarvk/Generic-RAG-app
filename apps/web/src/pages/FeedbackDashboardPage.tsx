@@ -44,7 +44,7 @@ export function FeedbackDashboardPage() {
 
   const { data: stats } = useQuery({
     queryKey: ["feedback-stats"],
-    queryFn: () => apiFetch<FeedbackStats>("/api/v1/feedback/stats"),
+    queryFn: () => apiFetch<FeedbackStats>("/api/knowledge/v1/feedback/stats"),
   });
 
   const params = new URLSearchParams();
@@ -55,7 +55,7 @@ export function FeedbackDashboardPage() {
   const { data, isLoading } = useQuery({
     queryKey: ["feedback-list", levelFilter, resolvedFilter],
     queryFn: () =>
-      apiFetch<{ feedback: FeedbackItem[] }>(`/api/v1/feedback?${params.toString()}`),
+      apiFetch<{ feedback: FeedbackItem[] }>(`/api/knowledge/v1/feedback?${params.toString()}`),
   });
   const filteredFeedback = (data?.feedback || []).filter((fb) => {
     if (!layerFilter) return true;
@@ -64,7 +64,7 @@ export function FeedbackDashboardPage() {
 
   const resolveMutation = useMutation({
     mutationFn: ({ id, notes }: { id: string; notes: string }) =>
-      apiPatch(`/api/v1/feedback/${id}`, { admin_notes: notes, resolved: true }),
+      apiPatch(`/api/knowledge/v1/feedback/${id}`, { admin_notes: notes, resolved: true }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["feedback-list"] });
       qc.invalidateQueries({ queryKey: ["feedback-stats"] });
