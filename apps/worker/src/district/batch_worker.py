@@ -20,6 +20,7 @@ from ..config import config
 from ..db import get_connection, get_cursor
 from .criminal_filter import load_filter_config
 from .discovery import discover_cases
+from .pending_cases import fetch_pending_party_cases
 from .processing import process_stored_cases
 from .seeding import seed_from_existing_cases
 
@@ -105,6 +106,19 @@ def dispatch_batch_job(row: dict[str, Any], handlers: dict[str, Callable[..., An
         process = handlers.get("process", process_stored_cases)
         return process(workspace_id, limit=int(params.get("limit") or 100))
 
+    if job_type == "pending_party":
+        pending_party = handlers.get("pending_party", fetch_pending_party_cases)
+        return pending_party(
+            workspace_id,
+            party_names=_string_list(params.get("party_names")),
+            year=int(params["year"]),
+            state_code=int(params["state_code"]),
+            district_code=int(params["district_code"]),
+            court_complex_code=str(params.get("court_complex_code") or ""),
+            est_code=params.get("est_code") or "",
+            limit_per_party=int(params.get("limit_per_party") or 50),
+        )
+
     raise ValueError(f"Unsupported district batch job type: {job_type}")
 
 
@@ -115,6 +129,14 @@ def _optional_int(value: Any) -> int | None:
         return int(value)
     except (TypeError, ValueError):
         return None
+
+
+def _string_list(value: Any) -> list[str]:
+    if isinstance(value, list):
+        return [str(item) for item in value]
+    if isinstance(value, str):
+        return [item.strip() for item in value.split(",") if item.strip()]
+    return []
 
 
 def _finish(job_id: str, status: str, result: dict[str, Any], error: str | None) -> None:

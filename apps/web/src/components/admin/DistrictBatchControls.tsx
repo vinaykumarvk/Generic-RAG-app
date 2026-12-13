@@ -6,10 +6,17 @@ import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/useToast";
 import { ToastContainer } from "@/components/Toast";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import {
+  DistrictPendingPartyConfirm,
+  DistrictPendingPartyForm,
+  DistrictPendingPartyResults,
+  useDistrictPendingParty,
+  type PendingPartyDistrictOption,
+} from "@/components/analytics/DistrictPendingPartyPanel";
 
 interface BatchJob {
   district_batch_job_id: string;
-  job_type: "seed" | "discover";
+  job_type: "seed" | "discover" | "process" | "pending_party";
   status: "pending" | "processing" | "succeeded" | "failed";
   params: Record<string, unknown>;
   result: Record<string, unknown>;
@@ -28,11 +35,13 @@ interface StageCounts {
 interface StateOption {
   value: string;
   name: string;
+  label?: string;
   count: number;
 }
 
 interface FilterOptions {
   states: StateOption[];
+  districts?: PendingPartyDistrictOption[];
   years: number[];
 }
 
@@ -58,6 +67,22 @@ function summarizeJob(job: BatchJob): string {
   if (job.job_type === "seed") {
     const queued = job.result?.queued;
     return queued != null ? `queued ${String(queued)}` : "seed";
+  }
+  if (job.job_type === "process") {
+    const processed = job.result?.processed;
+    const errors = job.result?.errors;
+    if (processed != null || errors != null) return `processed ${String(processed ?? 0)}, errors ${String(errors ?? 0)}`;
+    return `limit ${String(job.params?.limit ?? "")}`;
+  }
+  if (job.job_type === "pending_party") {
+    const casesSeen = job.result?.cases_seen;
+    const inserted = job.result?.inserted;
+    const parties = Array.isArray(job.params?.party_names) ? (job.params.party_names as unknown[]).join(", ") : "";
+    const where = `${String(job.params?.state_code ?? "")}:${String(job.params?.district_code ?? "")}`;
+    if (casesSeen != null || inserted != null) {
+      return `${parties} ${where}, cases ${String(casesSeen ?? 0)}, inserted ${String(inserted ?? 0)}`;
+    }
+    return `${parties} ${where} ${String(job.params?.year ?? "")}`;
   }
   const found = job.result?.found;
   const inserted = job.result?.inserted;
@@ -107,6 +132,13 @@ export function DistrictBatchControls({ workspaceId }: { workspaceId: string }) 
     queryClient.invalidateQueries({ queryKey: ["district-batch-jobs", workspaceId] });
     queryClient.invalidateQueries({ queryKey: ["district-stage-counts", workspaceId] });
   };
+
+  const pendingParty = useDistrictPendingParty({
+    workspaceId,
+    jobs: jobsQuery.data?.jobs,
+    addToast,
+    onQueued: invalidateJobs,
+  });
 
   const seedMutation = useMutation({
     mutationFn: () => {
@@ -168,6 +200,17 @@ export function DistrictBatchControls({ workspaceId }: { workspaceId: string }) 
       {countsPanel}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4 p-4">
+        {/* Pending cases by party name */}
+        <DistrictPendingPartyForm
+          form={pendingParty.form}
+          setForm={pendingParty.setForm}
+          formValid={pendingParty.formValid}
+          isPending={pendingParty.mutation.isPending}
+          onRequestConfirm={() => pendingParty.setConfirmOpen(true)}
+          states={filterOptions.data?.states ?? []}
+          districts={filterOptions.data?.districts ?? []}
+        />
+
         {/* Fetch criminal judgements by state + year */}
         <form
           className="border border-skin rounded-lg p-4 space-y-3"
@@ -259,6 +302,16 @@ export function DistrictBatchControls({ workspaceId }: { workspaceId: string }) 
         </form>
       </div>
 
+      <DistrictPendingPartyResults
+        workspaceId={workspaceId}
+        queryString={pendingParty.queryString}
+        canQuery={pendingParty.canQuery}
+        data={pendingParty.results.data}
+        isLoading={pendingParty.results.isLoading || pendingParty.results.isFetching}
+        isError={!!pendingParty.results.error}
+        onRefresh={() => pendingParty.results.refetch()}
+      />
+
       {jobsPanel}
 
       {confirmSeed && (
@@ -280,6 +333,14 @@ export function DistrictBatchControls({ workspaceId }: { workspaceId: string }) 
           variant="default"
           onConfirm={() => { setConfirmDiscover(false); discoverMutation.mutate(); }}
           onCancel={() => setConfirmDiscover(false)}
+        />
+      )}
+
+      {pendingParty.confirmOpen && (
+        <DistrictPendingPartyConfirm
+          form={pendingParty.form}
+          onConfirm={() => { pendingParty.setConfirmOpen(false); pendingParty.mutation.mutate(); }}
+          onCancel={() => pendingParty.setConfirmOpen(false)}
         />
       )}
 

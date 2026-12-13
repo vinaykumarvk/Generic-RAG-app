@@ -1,4 +1,4 @@
--- 037_split_corpus_scope.sql (ADR-006 Phase 6, D-P6-7, OD-2)
+-- 038_split_corpus_scope.sql (ADR-006 Phase 6, D-P6-7, OD-2)
 -- Knowledge's corpus is split:
 --   * reference documents (judgments, acts, court data) are visible to every officer;
 --   * case documents carry a hierarchy node (ltree-style text, e.g. ap.d01.s011) and are visible only to tokens whose

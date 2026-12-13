@@ -141,7 +141,7 @@ def validate_audit_envelope(envelope: dict[str, Any]) -> None:
 
 
 # One statement: the audit_log row and its outbox row. A case document's scope node replaces the default ("ap") in the
-# envelope inside the same statement (node_path is format-checked by migration 037).
+# envelope inside the same statement (node_path is format-checked by migration 038).
 RECORD_AUDIT_SQL = """
 WITH audit AS (
   INSERT INTO audit_log (audit_id, user_id, action, resource_type, resource_id, workspace_id, details, event_subtype)

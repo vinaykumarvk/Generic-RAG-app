@@ -77,6 +77,46 @@ class ECourtsCaseMetadata:
     error_message: str | None = None
 
 
+@dataclass(frozen=True)
+class ECourtsPendingCase:
+    """One pending case discovered by eCourts party-name search."""
+
+    cnr: str
+    case_number: str | None = None
+    case_title: str | None = None
+    petitioner: str | None = None
+    respondent: str | None = None
+    status: str = "Pending"
+    next_hearing_date: str | None = None
+    purpose_name: str | None = None
+    case_stage: str | None = None
+    court_name: str | None = None
+    case_type: str | None = None
+    filing_date: str | None = None
+    registration_date: str | None = None
+    first_hearing_date: str | None = None
+    state_code: int | None = None
+    district_code: int | None = None
+    court_complex_code: str | None = None
+    court_code: str | None = None
+    source_url: str | None = None
+    raw_result: dict[str, Any] | None = None
+    raw_history: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class ECourtsPendingSearchResult:
+    """Result of a party-name pending case search."""
+
+    outcome: str  # hit | miss | captcha_required | captcha_failed | rate_limited | http_error | blocked_by_policy
+    cases: list[ECourtsPendingCase] | None = None
+    party_name: str | None = None
+    year: int | None = None
+    cost_units: float | None = None
+    metadata: dict[str, Any] | None = None
+    error_message: str | None = None
+
+
 def cnr_lookup_payload(cnr: str) -> dict[str, str]:
     """Build a CNR lookup payload shape for the eCourts adapter."""
 

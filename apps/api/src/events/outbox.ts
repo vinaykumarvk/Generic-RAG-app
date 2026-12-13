@@ -1,5 +1,5 @@
 /**
- * Knowledge's transactional outbox (table event_outbox, migration 038) and its one relay (ADR-006 D-P6-8).
+ * Knowledge's transactional outbox (table event_outbox, migration 039) and its one relay (ADR-006 D-P6-8).
  *
  * - enqueueAuditEvent writes the envelope in the caller's transaction (API: the audit row's statement or client;
  *   the worker inserts into the same table from Python in its own transactions).

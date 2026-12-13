@@ -10,6 +10,14 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { sendError, logError } from "@puda/api-core";
 import type { QueryFn, GetClientFn, LlmProvider } from "@puda/api-core";
+import {
+  validatePendingParty,
+  queryPendingPartyRows,
+  sendPendingPartyExcel,
+  sendPendingPartyPdf,
+  type PendingPartyBody,
+  type PendingPartyQuery,
+} from "./district-pending-party";
 
 export interface DistrictBatchRouteDeps {
   queryFn: QueryFn;
@@ -83,7 +91,7 @@ function validateDiscover(body: DiscoverBody): { error?: string; params?: Record
 async function insertJob(
   queryFn: QueryFn,
   wid: string,
-  jobType: "seed" | "discover" | "process",
+  jobType: "seed" | "discover" | "process" | "pending_party",
   params: Record<string, unknown>,
   requestedBy: string | null,
 ) {
@@ -152,6 +160,64 @@ export function createDistrictBatchRoutes(app: FastifyInstance, deps: DistrictBa
       } catch (err) {
         logError("Failed to enqueue district process job", { error: String(err), workspaceId: request.params.wid });
         return sendError(reply, 500, "DISTRICT_BATCH_ERROR", "Failed to enqueue process job");
+      }
+    },
+  );
+
+  // Pending cases by party name (restored 2026-12-13; see district-pending-party.ts).
+  app.post<{ Params: { wid: string }; Body: PendingPartyBody }>(
+    "/api/v1/workspaces/:wid/district/pending-party",
+    async (request, reply) => {
+      if (!requireAdmin(request, reply)) return reply;
+      const { error, params } = validatePendingParty(request.body ?? {});
+      if (error || !params) {
+        return sendError(reply, 400, "DISTRICT_BATCH_INVALID", error ?? "Invalid pending-party parameters");
+      }
+      try {
+        const job = await insertJob(queryFn, request.params.wid, "pending_party", params, request.authUser?.userId ?? null);
+        return reply.code(202).send({ job });
+      } catch (err) {
+        logError("Failed to enqueue district pending-party job", { error: String(err), workspaceId: request.params.wid });
+        return sendError(reply, 500, "DISTRICT_BATCH_ERROR", "Failed to enqueue pending-party job");
+      }
+    },
+  );
+
+  app.get<{ Params: { wid: string }; Querystring: PendingPartyQuery }>(
+    "/api/v1/workspaces/:wid/district/pending-party/results",
+    async (request, reply) => {
+      try {
+        const cases = await queryPendingPartyRows(queryFn, request.params.wid, request.query ?? {});
+        return { cases, count: cases.length };
+      } catch (err) {
+        logError("Failed to list district pending-party results", { error: String(err), workspaceId: request.params.wid });
+        return sendError(reply, 500, "DISTRICT_BATCH_ERROR", "Failed to list pending-party results");
+      }
+    },
+  );
+
+  app.get<{ Params: { wid: string }; Querystring: PendingPartyQuery }>(
+    "/api/v1/workspaces/:wid/district/pending-party/export.xls",
+    async (request, reply) => {
+      try {
+        const rows = await queryPendingPartyRows(queryFn, request.params.wid, request.query ?? {});
+        return sendPendingPartyExcel(reply, request.params.wid, rows);
+      } catch (err) {
+        logError("Failed to export district pending-party Excel", { error: String(err), workspaceId: request.params.wid });
+        return sendError(reply, 500, "DISTRICT_BATCH_ERROR", "Failed to export pending-party Excel");
+      }
+    },
+  );
+
+  app.get<{ Params: { wid: string }; Querystring: PendingPartyQuery }>(
+    "/api/v1/workspaces/:wid/district/pending-party/export.pdf",
+    async (request, reply) => {
+      try {
+        const rows = await queryPendingPartyRows(queryFn, request.params.wid, request.query ?? {});
+        return sendPendingPartyPdf(reply, request.params.wid, rows);
+      } catch (err) {
+        logError("Failed to export district pending-party PDF", { error: String(err), workspaceId: request.params.wid });
+        return sendError(reply, 500, "DISTRICT_BATCH_ERROR", "Failed to export pending-party PDF");
       }
     },
   );
