@@ -213,24 +213,6 @@ def _format_ontology_rules(ontology: dict) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Ontology helpers
-# ---------------------------------------------------------------------------
-
-def _is_closed_schema_ontology(ontology: dict) -> bool:
-    """Whether the workspace ontology forbids out-of-ontology types."""
-    return bool(ontology.get("closedSchema"))
-
-
-def _format_ontology_rules(ontology: dict) -> str:
-    """Render ontology extraction rules for prompts without overwhelming them."""
-    rules = ontology.get("extractionRules") or []
-    if not isinstance(rules, list):
-        return ""
-    rendered = [f"- {rule}" for rule in rules if isinstance(rule, str) and rule.strip()]
-    return "\n".join(rendered[:12])
-
-
-# ---------------------------------------------------------------------------
 # Prompt builders
 # ---------------------------------------------------------------------------
 
