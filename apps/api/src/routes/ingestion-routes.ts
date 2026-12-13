@@ -8,6 +8,8 @@ import { send400, send404 } from "@puda/api-core";
 import type { QueryFn, GetClientFn } from "@puda/api-core";
 import { documentScopeClause, scopeNodesOf } from "../scope/document-scope";
 import { withJobTrace } from "../telemetry/job-trace";
+import { recordAuditLog } from "../events/outbox";
+import { auditContextOf } from "../events/request-context";
 
 export function createIngestionRoutes(app: FastifyInstance, deps: { queryFn: QueryFn; getClient: GetClientFn }) {
   const { queryFn } = deps;
@@ -134,10 +136,12 @@ export function createIngestionRoutes(app: FastifyInstance, deps: { queryFn: Que
         }
 
         // Audit
-        await client.query(
-          `INSERT INTO audit_log (user_id, action, resource_type, resource_id, workspace_id, details, event_subtype)
-           VALUES ($1, 'document.batch_reprocess', 'document', NULL, $2, $3, 'REPROCESS')`,
-          [request.authUser!.userId, wid, JSON.stringify({ count: docIds.length, reason: reprocess_reason, case_reference, station_code })]
+        await recordAuditLog(
+          client,
+          { userId: request.authUser!.userId, action: "document.batch_reprocess", resourceType: "document", resourceId: null,
+            workspaceId: wid, details: { count: docIds.length, reason: reprocess_reason, case_reference, station_code },
+            eventSubtype: "REPROCESS" },
+          auditContextOf(request),
         );
 
         await client.query("COMMIT");

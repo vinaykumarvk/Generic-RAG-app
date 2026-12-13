@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://puda.local/platform-catalogue/schemas/topics/evidence.registered.v1.json",
+  "title": "evidence.registered.v1",
+  "description": "Evidence service registered a new evidence item. Payload (envelope.data) of evidence.registered.v1; ids and classification fields only, no PII.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "evidence_id",
+    "evidence_kind",
+    "seized_at"
+  ],
+  "properties": {
+    "evidence_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "evidence_kind": {
+      "type": "string",
+      "enum": [
+        "digital",
+        "document",
+        "media",
+        "physical"
+      ]
+    },
+    "fir_id": {
+      "description": "cctns.fir.v1 fir_id (owned by case-fir).",
+      "type": "integer",
+      "minimum": 1
+    },
+    "content_sha256": {
+      "description": "Hash of the stored artefact (digital/document/media).",
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "document_id": {
+      "description": "documents-ocr document id, when the artefact is a stored document.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "seized_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

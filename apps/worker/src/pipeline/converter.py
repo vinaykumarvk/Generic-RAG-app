@@ -9,6 +9,7 @@ import re
 import logging
 from typing import List
 from ..db import get_connection, get_cursor
+from ..audit_events import deleted_rows, record_audit
 from ..storage import storage_client
 from .table_semantics import build_semantic_table_record
 
@@ -119,6 +120,19 @@ def convert_document(document_id: str, workspace_id: str):
                 DELETE FROM extraction_result
                 WHERE document_id = %s AND extraction_type = 'TABLE'
             """, (document_id,))
+            removed = deleted_rows(cur)
+            if removed:
+                # Deletion audit (D-P6-8), in the same transaction as the delete.
+                record_audit(
+                    cur,
+                    action="extraction_result.delete",
+                    resource_type="document",
+                    resource_id=document_id,
+                    workspace_id=None,
+                    document_id=document_id,
+                    details={"deleted": removed, "extraction_type": "TABLE", "reason": "reconvert"},
+                    subtype="DELETE",
+                )
 
             if converted_text != text:
                 cur.execute("""

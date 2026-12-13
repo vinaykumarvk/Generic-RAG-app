@@ -1,0 +1,16 @@
+{
+  "owners": {
+    "ANALYTICS_": "kavach",
+    "CCTNS_": "case-fir",
+    "DOPAMS_": "dopams",
+    "FORENSIC_": "forensic",
+    "KAVACH_": "kavach",
+    "MARTIN_": "kavach",
+    "SM_": "social-media"
+  },
+  "external": [
+    "CCTNS_QUERY_",
+    "CCTNS_SIM_",
+    "CCTNS_TRUTH_"
+  ]
+}

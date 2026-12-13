@@ -1,0 +1,204 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://puda.local/platform-catalogue/schemas/topics/entity.observed.v1.json",
+  "title": "entity.observed.v1",
+  "description": "A domain service observed (created, changed or withdrew) a record describing an entity. Payload (envelope.data) of entity.observed.v1. Identifiers travel only as keyed HMAC-SHA256 fingerprints of normalized values (ADR-006 Phase 5, operator decision 2026-12-11): no raw phone, national id, handle, name or age. The Entity Registry matches on fingerprints and every merge is reviewed by an officer.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "source_key",
+    "source_ref",
+    "record_version",
+    "entity_type",
+    "status",
+    "fingerprints",
+    "fingerprint_key_id"
+  ],
+  "properties": {
+    "source_key": {
+      "description": "<service>:<record_id>; the ordering key (one source record, in order).",
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 160,
+      "pattern": "^[a-z][a-z-]*:[A-Za-z0-9._:-]+$"
+    },
+    "source_ref": {
+      "description": "Pointer to a record owned by another service (id only, D6).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "service",
+        "record_id"
+      ],
+      "properties": {
+        "service": {
+          "type": "string",
+          "enum": [
+            "ai-gateway",
+            "audit-ledger",
+            "case-fir",
+            "documents-ocr",
+            "dopams",
+            "entity-registry",
+            "evidence",
+            "forensic",
+            "identity-postings",
+            "iqw",
+            "kavach",
+            "knowledge",
+            "notifications",
+            "read-models",
+            "search",
+            "social-media"
+          ]
+        },
+        "record_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9._:-]+$"
+        }
+      }
+    },
+    "record_version": {
+      "description": "Monotonic per source record (the producer's row version or change sequence).",
+      "type": "integer",
+      "minimum": 1
+    },
+    "entity_type": {
+      "type": "string",
+      "enum": [
+        "account",
+        "person",
+        "phone",
+        "vehicle"
+      ]
+    },
+    "status": {
+      "description": "withdrawn: the source record was deleted, merged away or left the registry's scope.",
+      "type": "string",
+      "enum": [
+        "active",
+        "withdrawn"
+      ]
+    },
+    "fingerprints": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "phone",
+        "national_id",
+        "handle",
+        "name_key",
+        "age_band"
+      ],
+      "properties": {
+        "phone": {
+          "type": "array",
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "description": "HMAC of each normalized mobile number (last 10 digits)."
+        },
+        "national_id": {
+          "type": "array",
+          "maxItems": 5,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "description": "HMAC of each normalized national id (Aadhaar: 12 digits)."
+        },
+        "handle": {
+          "type": "array",
+          "maxItems": 20,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          "description": "HMAC of each normalized social handle (<platform>:<handle>, lower case)."
+        },
+        "name_key": {
+          "description": "HMAC of the normalized name (letters only, lower case, tokens sorted); candidates only, never a merge basis on its own.",
+          "oneOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "age_band": {
+          "description": "Age rounded down to 5 years.",
+          "oneOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 120,
+              "multipleOf": 5
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "fingerprint_key_id": {
+      "description": "Id of the HMAC key version (rotation).",
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,31}$"
+    },
+    "context_refs": {
+      "description": "Records this one appears in (e.g. case-fir fir:<fir_id> for an accused).",
+      "type": "array",
+      "maxItems": 50,
+      "uniqueItems": true,
+      "items": {
+        "description": "Pointer to a record owned by another service (id only, D6).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "service",
+          "record_id"
+        ],
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": [
+              "ai-gateway",
+              "audit-ledger",
+              "case-fir",
+              "documents-ocr",
+              "dopams",
+              "entity-registry",
+              "evidence",
+              "forensic",
+              "identity-postings",
+              "iqw",
+              "kavach",
+              "knowledge",
+              "notifications",
+              "read-models",
+              "search",
+              "social-media"
+            ]
+          },
+          "record_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9._:-]+$"
+          }
+        }
+      }
+    }
+  }
+}

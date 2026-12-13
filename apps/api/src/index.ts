@@ -35,6 +35,8 @@ import { createDistrictAnalyticsRoutes } from "./routes/district-analytics-route
 import { createDistrictBatchRoutes } from "./routes/district-batch-routes";
 import { createWorkspaceMemberGuard } from "./middleware/workspace-guard";
 import { createStorageProvider } from "./storage";
+import { startOutboxRelay, stopOutboxRelay } from "./events/outbox";
+import { auditLoggerEvents } from "./events/request-context";
 
 function isTruthy(value: string | undefined): boolean {
   return value?.trim().toLowerCase() === "true";
@@ -312,9 +314,13 @@ async function main() {
     );
   }
 
+  // Every audit row also yields one audit.event.v1 in event_outbox, in the row's transaction (D-P6-8); the relay below
+  // publishes them (and the worker's) to Pub/Sub when EVENT_TRANSPORT=pubsub.
   const auditLogger = createAuditLogger({
     queryFn,
+    events: auditLoggerEvents(getClient),
   });
+  await startOutboxRelay(pool, { info: logInfo, warn: logWarn, error: logError });
 
   const app = await createApp({
     apiTitle: "IntelliRAG API",
@@ -379,6 +385,7 @@ async function main() {
   const shutdown = async (signal: string) => {
     logInfo(`Received ${signal}, shutting down gracefully...`);
     await app.close();
+    await stopOutboxRelay();
     await shutdownTelemetry();
     await pool.end();
     process.exit(0);

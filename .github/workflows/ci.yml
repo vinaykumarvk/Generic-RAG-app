@@ -1,0 +1,94 @@
+# Knowledge CI (ADR-006 Phase 6, D-P6-8): typecheck, Vitest, the worker pytest, the web build, and the vendored
+# platform conformance kit (.platform-conformance, vendored from policing-apps tools/platform-conformance-kit) run
+# against the API image built from Dockerfile.api, with a Pub/Sub emulator for audit.event.v1.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  node:
+    name: Typecheck, Vitest, web build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - name: npm ci
+        run: npm ci
+      - name: Build workspace packages
+        run: npm run build:packages
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Vitest (apps/api)
+        run: npm --workspace apps/api run test
+      - name: Vitest (packages/api-core)
+        run: npm --workspace packages/api-core run test
+      - name: Web build
+        run: npm run build:web
+
+  worker:
+    name: Worker pytest
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/worker
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: apps/worker/requirements.txt
+      - name: Install worker dependencies
+        run: pip install -r requirements.txt pytest pytest-asyncio
+      - name: Worker pytest
+        run: python -m pytest -q tests
+
+  conformance:
+    name: Platform conformance kit (API image)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SERVICE_IMAGE: knowledge-api:ci-${{ github.sha }}
+      PUBSUB_EMULATOR_HOST: 127.0.0.1:8085
+      PUBSUB_PROJECT_ID: knowledge-ci
+      # On Linux the service container reaches the kit's JWKS/OTLP servers, the emulator and the database through
+      # host-gateway, so they listen on every interface (the database port of the manifest's setup as well).
+      KIT_BIND: 0.0.0.0
+      KIT_PG_BIND: 0.0.0.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Verify the vendored kit
+        working-directory: .platform-conformance
+        run: shasum -a 256 -c SHA256SUMS
+      - name: docker build -f Dockerfile.api
+        run: docker build -f Dockerfile.api -t "$SERVICE_IMAGE" .
+      - name: Start the Pub/Sub emulator
+        run: |
+          docker run -d --name pubsub-emulator -p 8085:8085 gcr.io/google.com/cloudsdktool/google-cloud-cli:emulators \
+            gcloud beta emulators pubsub start --host-port=0.0.0.0:8085 --project="$PUBSUB_PROJECT_ID"
+          for i in $(seq 1 90); do curl -sf "http://$PUBSUB_EMULATOR_HOST/" >/dev/null && exit 0; sleep 1; done
+          docker logs pubsub-emulator; exit 1
+      - name: Install the kit's dependencies
+        run: cd .platform-conformance && npm ci
+      - name: Run the conformance kit (all CF checks)
+        run: SERVICE_IMAGE="$SERVICE_IMAGE" KIT_BIND=0.0.0.0 node .platform-conformance/run.mjs --manifest platform-conformance.yaml
+      - name: Emulator logs on failure
+        if: failure()
+        run: docker logs pubsub-emulator || true

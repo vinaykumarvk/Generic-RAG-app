@@ -83,10 +83,17 @@ export function correlationIdFrom(header: unknown): string {
 }
 
 const requestSpans = new WeakMap<FastifyRequest, { span: Span; correlationId: string }>();
+// Kept after the span ends (onResponse hooks registered later, e.g. the audit logger, still need them).
+const requestIds = new WeakMap<FastifyRequest, { correlationId: string; traceId: string }>();
 
 /** The correlation id of a request (set by the tracing hook). */
 export function correlationIdOf(request: FastifyRequest): string | undefined {
-  return requestSpans.get(request)?.correlationId;
+  return requestIds.get(request)?.correlationId;
+}
+
+/** The W3C trace id of a request's server span. */
+export function traceIdOf(request: FastifyRequest): string | undefined {
+  return requestIds.get(request)?.traceId;
 }
 
 /**
@@ -112,6 +119,7 @@ export function registerRequestTracing(app: FastifyInstance): void {
       parent,
     );
     requestSpans.set(request, { span, correlationId });
+    requestIds.set(request, { correlationId, traceId: span.spanContext().traceId });
     reply.header("X-Correlation-Id", correlationId);
     const active = trace.setSpan(parent, span).setValue(CORRELATION_KEY, correlationId);
     context.with(active, () => done());

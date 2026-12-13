@@ -41,7 +41,7 @@ export type {
   PlatformTokenVerifier,
 } from "./middleware/auth-middleware";
 export { createAuditLogger } from "./middleware/audit-logger";
-export type { AuditLogger, AuditLoggerConfig } from "./middleware/audit-logger";
+export type { AuditLogger, AuditLoggerConfig, AuditLoggerEvents, AuditRowEvent } from "./middleware/audit-logger";
 export { createIdempotencyMiddleware } from "./middleware/idempotency";
 export { createRoleGuard } from "./middleware/role-guard";
 export type { IdempotencyMiddleware, IdempotencyMiddlewareConfig } from "./middleware/idempotency";

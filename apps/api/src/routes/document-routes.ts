@@ -10,6 +10,8 @@ import { sanitizeFilename } from "../util/sanitize-filename";
 import { invalidateCache, invalidateCacheForDocument } from "../retrieval/cache";
 import { documentScopeClause, isNodeWithinScope, isValidNodePath, scopeNodesOf } from "../scope/document-scope";
 import { withJobTrace } from "../telemetry/job-trace";
+import { recordAuditLog } from "../events/outbox";
+import { auditContextOf } from "../events/request-context";
 import crypto from "node:crypto";
 import path from "node:path";
 
@@ -679,17 +681,11 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
         [docId, wid, JSON.stringify(withJobTrace({ source: "aws_open_data", aws_repository: repository, aws_key: key }))]
       );
 
-      await queryFn(
-        `INSERT INTO audit_log (user_id, action, resource_type, resource_id, workspace_id, details)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [
-          authUserId,
-          "document.aws_import",
-          "document",
-          docId,
-          wid,
-          JSON.stringify({ repository, bucket: repo.bucket, key, file_name: fileName, file_size: fileData.length }),
-        ]
+      await recordAuditLog(
+        { query: queryFn },
+        { userId: authUserId, action: "document.aws_import", resourceType: "document", resourceId: docId, workspaceId: wid,
+          details: { repository, bucket: repo.bucket, key, file_name: fileName, file_size: fileData.length } },
+        auditContextOf(request),
       );
 
       await invalidateCache({ queryFn }, wid);
@@ -964,17 +960,11 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
             [recoveredDocId, wid, JSON.stringify(withJobTrace(jobMetadata))]
           );
 
-          await client.query(
-            `INSERT INTO audit_log (user_id, action, resource_type, resource_id, workspace_id, details)
-             VALUES ($1, $2, $3, $4, $5, $6)`,
-            [
-              authUserId,
-              "document.upload.retry_failed",
-              "document",
-              recoveredDocId,
-              wid,
-              JSON.stringify({ file_name: fileName, mime_type: mimeType, file_size: fileData.length }),
-            ]
+          await recordAuditLog(
+            client,
+            { userId: authUserId, action: "document.upload.retry_failed", resourceType: "document", resourceId: recoveredDocId,
+              workspaceId: wid, details: { file_name: fileName, mime_type: mimeType, file_size: fileData.length } },
+            auditContextOf(request),
           );
 
           await client.query("COMMIT");
@@ -1019,11 +1009,11 @@ export function createDocumentRoutes(app: FastifyInstance, deps: DocumentRouteDe
       );
 
       // Audit log
-      await queryFn(
-        `INSERT INTO audit_log (user_id, action, resource_type, resource_id, workspace_id, details)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [authUserId, "document.upload", "document", docId, wid,
-         JSON.stringify({ file_name: fileName, mime_type: mimeType, file_size: fileData.length })]
+      await recordAuditLog(
+        { query: queryFn },
+        { userId: authUserId, action: "document.upload", resourceType: "document", resourceId: docId, workspaceId: wid,
+          details: { file_name: fileName, mime_type: mimeType, file_size: fileData.length } },
+        auditContextOf(request),
       );
 
       // Invalidate answer cache for this workspace (FR-020/AC-03)

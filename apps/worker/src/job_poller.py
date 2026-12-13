@@ -5,6 +5,7 @@ import time
 import logging
 import traceback
 from .db import get_connection, get_cursor
+from .audit_events import record_audit
 from .config import config
 from .telemetry import continue_trace, job_span, record_job_error
 from .pipeline.validator import validate_document
@@ -110,6 +111,13 @@ STEP_TRANSITIONS = {
     "CHUNK": ("EMBED", "CHUNKING", "CHUNKED"),
     "EMBED": (None, "EMBEDDING", "SEARCHABLE"),
     "KG_EXTRACT": (None, "KG_EXTRACTING", "ACTIVE"),
+}
+
+
+# Steps whose completion ends an ingestion stage worth an audit row (and its audit.event.v1).
+INGESTION_AUDIT_ACTIONS = {
+    "EMBED": "document.ingest",
+    "KG_EXTRACT": "document.kg_extract",
 }
 
 
@@ -226,6 +234,21 @@ def poll_once():
                                 VALUES (%s, %s, 'KG_EXTRACT', 'PENDING', %s)
                             """, (doc_id, workspace_id, metadata_json))
 
+                        # Ingestion audit (D-P6-8): the document became searchable / its KG was extracted, in the
+                        # same transaction as that status change.
+                        if step in INGESTION_AUDIT_ACTIONS:
+                            record_audit(
+                                cur,
+                                action=INGESTION_AUDIT_ACTIONS[step],
+                                resource_type="document",
+                                resource_id=doc_id,
+                                workspace_id=workspace_id,
+                                document_id=doc_id,
+                                job_metadata=job_metadata,
+                                details={"job_id": str(job_id), "step": step, "status": completion_doc_status},
+                                subtype="INGESTION",
+                            )
+
                     conn.commit()
 
             logger.info(f"Job {job_id} completed: step={step}")
@@ -258,6 +281,20 @@ def poll_once():
                             UPDATE document SET status = 'FAILED', error_message = %s, updated_at = now()
                             WHERE document_id = %s
                         """, (message, doc_id))
+                        # Ingestion audit (D-P6-8): ingestion gave up, in the same transaction as the dead letter.
+                        record_audit(
+                            cur,
+                            action="document.ingest",
+                            outcome="error",
+                            reason_code=terminal_category,
+                            resource_type="document",
+                            resource_id=doc_id,
+                            workspace_id=workspace_id,
+                            document_id=doc_id,
+                            job_metadata=job_metadata,
+                            details={"job_id": str(job_id), "step": step, "status": "FAILED"},
+                            subtype="INGESTION",
+                        )
                     else:
                         backoff_seconds = 2 ** attempt * 5
                         cur.execute("""

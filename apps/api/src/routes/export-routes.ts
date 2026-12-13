@@ -7,6 +7,8 @@ import { FastifyInstance } from "fastify";
 import { send400, send404 } from "@puda/api-core";
 import type { QueryFn } from "@puda/api-core";
 import { applyMasking } from "../util/masking";
+import { recordAuditLog } from "../events/outbox";
+import { auditContextOf } from "../events/request-context";
 import { clearanceOf } from "../scope/clearance";
 import { documentRefScopeClause, scopeNodesOf } from "../scope/document-scope";
 
@@ -94,10 +96,11 @@ export function createExportRoutes(app: FastifyInstance, deps: { queryFn: QueryF
       }
 
       // FR-022: Audit log export event
-      await queryFn(
-        `INSERT INTO audit_log (user_id, action, resource_type, resource_id, workspace_id, details, event_subtype)
-         VALUES ($1, 'conversation.export', 'conversation', $2, $3, $4, 'EXPORT')`,
-        [userId, id, wid, JSON.stringify({ format, message_count: messages.length })]
+      await recordAuditLog(
+        { query: queryFn },
+        { userId, action: "conversation.export", resourceType: "conversation", resourceId: id, workspaceId: wid,
+          details: { format, message_count: messages.length }, eventSubtype: "EXPORT" },
+        auditContextOf(request),
       );
 
       // FR-022: User identification in export
@@ -154,15 +157,11 @@ export function createExportRoutes(app: FastifyInstance, deps: { queryFn: QueryF
         content_preview?: string;
       };
 
-      await queryFn(
-        `INSERT INTO audit_log (user_id, action, resource_type, resource_id, workspace_id, details, event_subtype)
-         VALUES ($1, 'content.copy', 'message', $2, $3, $4, 'EXPORT')`,
-        [
-          request.authUser!.userId,
-          message_id || null,
-          wid,
-          JSON.stringify({ preview: (content_preview || "").substring(0, 100) }),
-        ]
+      await recordAuditLog(
+        { query: queryFn },
+        { userId: request.authUser!.userId, action: "content.copy", resourceType: "message", resourceId: message_id || null,
+          workspaceId: wid, details: { preview: (content_preview || "").substring(0, 100) }, eventSubtype: "EXPORT" },
+        auditContextOf(request),
       );
 
       return { logged: true };

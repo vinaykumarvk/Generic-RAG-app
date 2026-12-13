@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://puda.local/platform-catalogue/schemas/platform.event-envelope.v1.json",
+  "title": "platform.event-envelope.v1",
+  "description": "ADR-006 D5/D6 platform event envelope. Every non-legacy topic in events.json wraps its payload in this envelope; the payload in data is validated against the topic schema named by schema. D6: every event carries the correlation id, the acting principal (actor) and the jurisdiction scope.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["event_id", "event_key", "schema", "occurred_at", "producer", "correlation_id", "actor", "scope", "data"],
+  "properties": {
+    "event_id": {
+      "description": "Unique per publish attempt (diagnostics only; NOT the idempotency key).",
+      "type": "string",
+      "format": "uuid"
+    },
+    "event_key": {
+      "description": "Idempotency key for consumers (idempotent consumer table, D5). Same logical change => same event_key across retries.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "schema": {
+      "description": "Topic / payload schema name, e.g. entity.resolved.v1. Must equal the topic the event is published on.",
+      "type": "string",
+      "pattern": "^[a-z]+(\\.[a-z_]+)+\\.v[0-9]+$"
+    },
+    "occurred_at": {
+      "description": "When the domain change committed (UTC, RFC 3339).",
+      "type": "string",
+      "format": "date-time"
+    },
+    "producer": { "$ref": "#/$defs/serviceId" },
+    "correlation_id": {
+      "description": "Request / workflow correlation id propagated from the originating call (D6; W3C trace id or uuid).",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9-]{16,64}$"
+    },
+    "causation_id": {
+      "description": "Optional event_id of the event that caused this one.",
+      "type": "string",
+      "format": "uuid"
+    },
+    "actor": {
+      "description": "Acting principal (D6). kind=service => sub is a catalogue service id.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["sub", "kind"],
+      "properties": {
+        "sub": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9._:@-]+$" },
+        "kind": { "type": "string", "enum": ["user", "service"] }
+      },
+      "if": { "properties": { "kind": { "const": "service" } }, "required": ["kind"] },
+      "then": { "properties": { "sub": { "$ref": "#/$defs/serviceId" } } }
+    },
+    "scope": {
+      "description": "Jurisdiction scope (D6): tenant plus the hierarchy nodes the subject belongs to; consumers enforce access from it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tenant", "nodes"],
+      "properties": {
+        "tenant": { "type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$" },
+        "nodes": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]*$" }
+        }
+      }
+    },
+    "data_classification": {
+      "description": "Optional classification of the payload; synthetic for fixtures and simulators.",
+      "type": "string",
+      "enum": ["synthetic", "restricted"]
+    },
+    "data": {
+      "description": "Topic payload; validated against schemas/topics/<schema>.json.",
+      "type": "object"
+    }
+  },
+  "$defs": {
+    "serviceId": {
+      "description": "A services.json id (ADR-006 D4).",
+      "type": "string",
+      "enum": [
+        "ai-gateway",
+        "audit-ledger",
+        "case-fir",
+        "documents-ocr",
+        "dopams",
+        "entity-registry",
+        "evidence",
+        "forensic",
+        "identity-postings",
+        "iqw",
+        "kavach",
+        "knowledge",
+        "notifications",
+        "read-models",
+        "search",
+        "social-media"
+      ]
+    }
+  }
+}
