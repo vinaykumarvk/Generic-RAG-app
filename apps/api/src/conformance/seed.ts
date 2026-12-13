@@ -11,7 +11,7 @@
  *   - the profiles of the kit's scope principals (platform usernames kit.scope-station, kit.scope-district, kit.scope-state,
  *     kit.scope-other),
  *     keyed by platform_username like every profile (D-P6-6), as viewers of the kit workspace.
- * Each document is filed in the split corpus (D-P6-7, migration 037): corpus_class reference (node_path NULL) or case
+ * Each document is filed in the split corpus (D-P6-7, migration 038): corpus_class reference (node_path NULL) or case
  * with its node_path, the columns documentScopeClause filters on.
  * Uses DATABASE_URL only; prints no connection details.
  */

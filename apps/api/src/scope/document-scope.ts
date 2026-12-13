@@ -11,7 +11,7 @@
  */
 import type { FastifyRequest } from "fastify";
 
-/** A hierarchy node: dot-separated labels of letters, digits and underscore (mirrors the 037 CHECK). */
+/** A hierarchy node: dot-separated labels of letters, digits and underscore (mirrors the 038 CHECK). */
 const NODE_RE = /^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)*$/;
 const ALIAS_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
 

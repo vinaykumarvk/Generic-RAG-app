@@ -21,6 +21,47 @@ class DispatchBatchJobTests(unittest.TestCase):
         self.assertEqual(result, {"queued": 7})
         self.assertEqual(calls["args"], ("ws-1", 50, 9, 2019))
 
+    def test_dispatch_pending_party_passes_params(self):
+        # Restored 2026-12-13 with src/district/pending_cases.py (production ran it from 2026-06-25).
+        captured = {}
+
+        def fake_pending(workspace_id, **kwargs):
+            captured["args"] = (workspace_id, kwargs)
+            return {"cases_found": 3}
+
+        row = {
+            "job_type": "pending_party",
+            "workspace_id": "ws-1",
+            "params": {"party_names": ["Ramesh", "Suresh Kumar"], "year": 2024, "state_code": 2, "district_code": 13},
+        }
+        self.assertEqual(dispatch_batch_job(row, {"pending_party": fake_pending}), {"cases_found": 3})
+        self.assertEqual(
+            captured["args"],
+            (
+                "ws-1",
+                {
+                    "party_names": ["Ramesh", "Suresh Kumar"],
+                    "year": 2024,
+                    "state_code": 2,
+                    "district_code": 13,
+                    "court_complex_code": "",
+                    "est_code": "",
+                    "limit_per_party": 50,
+                },
+            ),
+        )
+
+    def test_dispatch_pending_party_accepts_a_comma_separated_string(self):
+        captured = {}
+        row = {
+            "job_type": "pending_party",
+            "workspace_id": "ws-1",
+            "params": {"party_names": " Ramesh , ,Suresh", "year": "2024", "state_code": "2", "district_code": "13", "est_code": "5", "limit_per_party": 7},
+        }
+        dispatch_batch_job(row, {"pending_party": lambda wid, **kw: captured.setdefault("kw", kw)})
+        self.assertEqual(captured["kw"]["party_names"], ["Ramesh", "Suresh"])
+        self.assertEqual((captured["kw"]["est_code"], captured["kw"]["limit_per_party"]), ("5", 7))
+
     def test_dispatch_discover_passes_params(self):
         captured = {}
 

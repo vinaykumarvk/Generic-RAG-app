@@ -43,7 +43,7 @@ function quantile(xs: number[], q: number): number {
 
 /**
  * Without pgvector (e.g. plain postgres:16) only the lexical path can be measured: the tables the lexical SQL reads,
- * with the real migration 037 applied on top.
+ * with the real migration 038 applied on top.
  */
 async function minimalSchema(pool: Pool): Promise<void> {
   await pool.query(`
@@ -68,7 +68,7 @@ async function minimalSchema(pool: Pool): Promise<void> {
       ocr_confidence numeric, paragraph_anchor_confidence numeric, metadata_confidence numeric,
       sensitive_data_flags text[], redaction_status text);
   `);
-  await pool.query(fs.readFileSync(path.join(__dirname, "../src/migrations/037_split_corpus_scope.sql"), "utf8"));
+  await pool.query(fs.readFileSync(path.join(__dirname, "../src/migrations/038_split_corpus_scope.sql"), "utf8"));
 }
 
 async function seed(pool: Pool, withVector: boolean): Promise<void> {
@@ -135,7 +135,7 @@ async function main(): Promise<void> {
         process.stdout.write = silence;
       }
     } else {
-      out("# pgvector not available on this server: lexical path only (minimal schema + migration 037)");
+      out("# pgvector not available on this server: lexical path only (minimal schema + migration 038)");
       await minimalSchema(pool);
     }
     await seed(pool, withVector);

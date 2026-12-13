@@ -89,11 +89,11 @@ describe("isNodeWithinScope / scopeNodesOf", () => {
 });
 
 /*
- * The predicate against real Postgres, on the 037 migration itself (run twice: idempotent). Needs a throwaway server:
+ * The predicate against real Postgres, on the 038 migration itself (run twice: idempotent). Needs a throwaway server:
  *   bash <policing-apps>/docs/spec/pipeline-adr006-p6/checks/testdb.sh npm --workspace apps/api run test -- document-scope
  */
 const PG = process.env.TEST_PG_BASE_URL;
-describe.skipIf(!PG)("documentScopeClause on Postgres with migration 037", () => {
+describe.skipIf(!PG)("documentScopeClause on Postgres with migration 038", () => {
   const dbName = `kb_scope_${process.pid}`;
   let admin: Pool;
   let pool: Pool;
@@ -113,7 +113,7 @@ describe.skipIf(!PG)("documentScopeClause on Postgres with migration 037", () =>
     await admin.query(`CREATE DATABASE ${dbName}`);
     pool = new Pool({ connectionString: `${PG}/${dbName}`, max: 2 });
     await pool.query("CREATE TABLE document (document_id text PRIMARY KEY, workspace_id text NOT NULL)");
-    const migration = fs.readFileSync(path.join(__dirname, "../../migrations/037_split_corpus_scope.sql"), "utf8");
+    const migration = fs.readFileSync(path.join(__dirname, "../../migrations/038_split_corpus_scope.sql"), "utf8");
     await pool.query(migration);
     await pool.query(migration); // twice in a row (G-P6-002)
     for (const d of docs) {

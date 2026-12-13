@@ -1,4 +1,4 @@
--- 036_platform_profiles.sql (ADR-006 Phase 6, D-P6-6, OD-1)
+-- 037_platform_profiles.sql (ADR-006 Phase 6, D-P6-6, OD-1)
 -- Sign-in is the platform's only. Knowledge accepts platform access tokens and keeps no credentials or sessions:
 --   * the local JWT denylist and session-activity tables go;
 --   * user_account.password_hash goes;

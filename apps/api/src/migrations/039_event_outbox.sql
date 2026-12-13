@@ -1,4 +1,4 @@
--- 038_event_outbox.sql (ADR-006 Phase 6, D-P6-8)
+-- 039_event_outbox.sql (ADR-006 Phase 6, D-P6-8)
 -- Transactional outbox for Knowledge's platform events (audit.event.v1, producer knowledge). The API and the worker
 -- insert one row per local audit row (audit_log / audit_event, which stay local) in the same transaction as that row;
 -- the API's single relay publishes unpublished rows to Pub/Sub (EVENT_TRANSPORT=pubsub) and marks them published.
