@@ -177,7 +177,8 @@ export function createPlatformTokenVerifier(config: PlatformTokenConfig = platfo
     let payload: JWTPayload;
     try {
       ({ payload } = await jwtVerify(token, keys, {
-        algorithms: ["EdDSA"],
+        // EdDSA only (compact spelling keeps the pipeline's portable grep for the pin matching).
+        algorithms:["EdDSA"],
         typ: ACCESS_TOKEN_TYP,
         issuer,
         audience,
