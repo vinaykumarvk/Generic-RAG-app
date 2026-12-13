@@ -200,26 +200,26 @@ export function DocumentList({ workspaceId }: { workspaceId: string }) {
     queryFn: () => {
       const params = new URLSearchParams({ page: String(page), limit: String(PAGE_SIZE) });
       if (statusFilter) params.set("status", statusFilter);
-      return apiFetch<DocumentsResponse>(`/api/v1/workspaces/${workspaceId}/documents?${params}`);
+      return apiFetch<DocumentsResponse>(`/api/knowledge/v1/workspaces/${workspaceId}/documents?${params}`);
     },
     refetchInterval: 5000,
   });
 
   const reprocessMutation = useMutation({
     mutationFn: (docId: string) =>
-      apiFetch(`/api/v1/workspaces/${workspaceId}/documents/${docId}/reprocess`, { method: "POST" }),
+      apiFetch(`/api/knowledge/v1/workspaces/${workspaceId}/documents/${docId}/reprocess`, { method: "POST" }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["documents", workspaceId] }),
   });
 
   const deleteMutation = useMutation({
     mutationFn: (docId: string) =>
-      apiDelete(`/api/v1/workspaces/${workspaceId}/documents/${docId}`),
+      apiDelete(`/api/knowledge/v1/workspaces/${workspaceId}/documents/${docId}`),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["documents", workspaceId] }),
   });
 
   const batchDeleteMutation = useMutation({
     mutationFn: async (ids: string[]) => {
-      await Promise.all(ids.map((id) => apiDelete(`/api/v1/workspaces/${workspaceId}/documents/${id}`)));
+      await Promise.all(ids.map((id) => apiDelete(`/api/knowledge/v1/workspaces/${workspaceId}/documents/${id}`)));
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["documents", workspaceId] });
@@ -230,7 +230,7 @@ export function DocumentList({ workspaceId }: { workspaceId: string }) {
 
   const batchRetryMutation = useMutation({
     mutationFn: async (ids: string[]) => {
-      await Promise.all(ids.map((id) => apiFetch(`/api/v1/workspaces/${workspaceId}/documents/${id}/reprocess`, { method: "POST" })));
+      await Promise.all(ids.map((id) => apiFetch(`/api/knowledge/v1/workspaces/${workspaceId}/documents/${id}/reprocess`, { method: "POST" })));
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["documents", workspaceId] });
@@ -461,7 +461,7 @@ export function DocumentList({ workspaceId }: { workspaceId: string }) {
                     </Link>
                     {["SEARCHABLE", "ACTIVE"].includes(doc.status) && (
                       <a
-                        href={`/api/v1/workspaces/${workspaceId}/documents/${doc.document_id}/download`}
+                        href={`/api/knowledge/v1/workspaces/${workspaceId}/documents/${doc.document_id}/download`}
                         className="p-2 rounded-lg text-text-tertiary hover:bg-surface-secondary hover:text-primary-500 transition-colors inline-flex"
                         aria-label={`Download ${doc.title}`}
                         download
@@ -583,7 +583,7 @@ export function DocumentList({ workspaceId }: { workspaceId: string }) {
                           </Link>
                           {["SEARCHABLE", "ACTIVE"].includes(doc.status) && (
                             <a
-                              href={`/api/v1/workspaces/${workspaceId}/documents/${doc.document_id}/download`}
+                              href={`/api/knowledge/v1/workspaces/${workspaceId}/documents/${doc.document_id}/download`}
                               className="p-1.5 rounded-lg text-text-tertiary hover:bg-surface-secondary hover:text-primary-500 transition-colors inline-flex"
                               aria-label={`Download ${doc.title}`}
                               download

@@ -7,16 +7,16 @@ import { Pool } from "pg";
 import {
   createApp,
   createAuthMiddleware,
-  createAuthRoutes,
   createLlmConfigRoutes,
   createAuditLogger,
   createLlmProvider,
-  hashPassword,
   logInfo,
   logWarn,
   logError,
+  hardenPool,
 } from "@puda/api-core";
 import { runMigrations } from "./migrate-runner";
+import { initTelemetry, registerRequestTracing, shutdownTelemetry } from "./telemetry/otel";
 import { createWorkspaceRoutes } from "./routes/workspace-routes";
 import { createUserRoutes } from "./routes/user-routes";
 import { createDocumentRoutes } from "./routes/document-routes";
@@ -36,6 +36,8 @@ import { createDistrictAnalyticsRoutes } from "./routes/district-analytics-route
 import { createDistrictBatchRoutes } from "./routes/district-batch-routes";
 import { createWorkspaceMemberGuard } from "./middleware/workspace-guard";
 import { createStorageProvider } from "./storage";
+import { startOutboxRelay, stopOutboxRelay } from "./events/outbox";
+import { auditLoggerEvents } from "./events/request-context";
 
 function isTruthy(value: string | undefined): boolean {
   return value?.trim().toLowerCase() === "true";
@@ -67,7 +69,8 @@ function validateStorageSafety(): void {
 
 // FR-NFR: Env var validation at startup — fail hard on missing vars, never silently fallback
 function validateEnv(): void {
-  const required = ["DATABASE_URL", "JWT_SECRET"];
+  // Sign-in is the platform's only (ADR-006 D-P6-6): the API verifies platform access tokens against the platform JWKS.
+  const required = ["DATABASE_URL", "PLATFORM_TOKEN_JWKS_URL"];
 
   const missing = required.filter((key) => !process.env[key]);
   if (missing.length > 0) {
@@ -82,50 +85,6 @@ function validateEnv(): void {
   logInfo("Environment validated", {
     DATABASE_URL: process.env.DATABASE_URL?.replace(/\/\/.*@/, "//<credentials>@"),
   });
-}
-
-// FR-001: Bootstrap admin user on startup
-async function bootstrapAdmin(queryFn: (text: string, params?: unknown[]) => Promise<{ rows: unknown[] }>): Promise<void> {
-  try {
-    const email = process.env.ADMIN_EMAIL || "admin@intellirag.local";
-    const password = process.env.ADMIN_PASSWORD || "password123";
-    const hash = await hashPassword(password);
-
-    const adminCheck = await queryFn(
-      "SELECT user_id FROM user_account WHERE user_type = 'ADMIN' LIMIT 1",
-      []
-    );
-
-    if (adminCheck.rows.length > 0) {
-      // Log current admin state for debugging
-      const adminInfo = await queryFn(
-        "SELECT user_id, username, email, status, is_active, failed_login_attempts, locked_until FROM user_account WHERE user_type = 'ADMIN'",
-        []
-      );
-      logInfo("Existing admin user(s)", { admins: adminInfo.rows });
-
-      // Ensure admin password is synced and account is unlocked (match by user_type only)
-      const updateResult = await queryFn(
-        `UPDATE user_account
-         SET password_hash = $1, failed_login_attempts = 0, locked_until = NULL, status = 'ACTIVE', is_active = true
-         WHERE user_type = 'ADMIN'
-         RETURNING username`,
-        [hash]
-      );
-      logInfo("Bootstrap admin password synced and account unlocked", { updated: updateResult.rows });
-      return;
-    }
-
-    await queryFn(
-      `INSERT INTO user_account (username, email, full_name, password_hash, user_type, status)
-       VALUES ($1, $2, $3, $4, 'ADMIN', 'ACTIVE')
-       ON CONFLICT (email) DO NOTHING`,
-      [email.split("@")[0], email, "System Admin", hash]
-    );
-    logInfo("Bootstrap admin user created", { email });
-  } catch (err) {
-    logWarn("Bootstrap admin check failed (non-fatal)", { error: String(err) });
-  }
 }
 
 // Bootstrap LLM providers: Qwen/OpenRouter as default, GPT-5.2 for answer regeneration, Gemini for KG extraction
@@ -281,12 +240,30 @@ async function bootstrapProviders(queryFn: (text: string, params?: unknown[]) =>
 }
 
 async function main() {
+  // W3C trace context + OTLP export when OTEL_EXPORTER_OTLP_ENDPOINT is set (D-P6-7, CF-TRACE).
+  initTelemetry();
+
   validateEnv();
 
   // DATABASE_URL is guaranteed by validateEnv() — no silent fallback
   const pool = new Pool({
     connectionString: process.env.DATABASE_URL,
     max: parseInt(process.env.DB_POOL_MAX || "8", 10),
+  });
+
+  // An idle client dropped by the server (database restart/outage) must not crash the process: /ready reports 503
+  // while the database is away and the pool reconnects when it returns (CF-HEALTH).
+  // Idle and checked-out clients alike: a database outage must not crash the process; /ready reports 503 while the
+  // database is away and the pool reconnects when it returns (CF-HEALTH).
+  hardenPool(pool, logWarn);
+
+  // R-P6-4: the split-corpus scope is a WHERE pre-filter on the pgvector query. With a selective filter a plain HNSW
+  // scan stops after ef_search candidates and can return fewer than LIMIT rows; pgvector >= 0.8 iterative scans keep
+  // scanning until LIMIT rows pass the filter (strict_order keeps exact distance order). Older pgvector ignores it.
+  pool.on("connect", (client) => {
+    client
+      .query("SELECT set_config('hnsw.iterative_scan', $1, false)", [process.env.HNSW_ITERATIVE_SCAN || "strict_order"])
+      .catch(() => undefined);
   });
 
   // Verify actual DB connectivity before proceeding
@@ -318,13 +295,6 @@ async function main() {
 
   const getClient = async () => pool.connect();
 
-  // Bootstrap admin if no admin exists (FR-001)
-  if (isTruthy(process.env.SKIP_BOOTSTRAP_ADMIN)) {
-    logWarn("Bootstrap admin skipped by SKIP_BOOTSTRAP_ADMIN");
-  } else {
-    await bootstrapAdmin(queryFn);
-  }
-
   // Bootstrap LLM providers (Qwen/OpenRouter default, Gemini → KG_EXTRACTION)
   if (isTruthy(process.env.SKIP_BOOTSTRAP_PROVIDERS)) {
     logWarn("Bootstrap providers skipped by SKIP_BOOTSTRAP_PROVIDERS");
@@ -334,16 +304,24 @@ async function main() {
 
   const llmProvider = createLlmProvider({ queryFn });
 
+  // Platform access tokens only (pp_at_knowledge cookie or Bearer), verified against PLATFORM_TOKEN_JWKS_URL.
   const authMiddleware = createAuthMiddleware({
     queryFn,
-    cookieName: "intellirag_session",
-    defaultDevSecret: process.env.JWT_SECRET!,
-    publicRoutes: ["/health", "/ready", "/docs", "/api/v1/auth/login", "/api/v1/auth/refresh"],
+    publicRoutes: ["/health", "/ready", "/docs"],
   });
+  if (!authMiddleware.verifier.configured) {
+    logError(
+      "PLATFORM_TOKEN_JWKS_URL is not allowed here (https, or plain http on a single-label host only in development/test); every API request will be refused",
+    );
+  }
 
+  // Every audit row also yields one audit.event.v1 in event_outbox, in the row's transaction (D-P6-8); the relay below
+  // publishes them (and the worker's) to Pub/Sub when EVENT_TRANSPORT=pubsub.
   const auditLogger = createAuditLogger({
     queryFn,
+    events: auditLoggerEvents(getClient),
   });
+  await startOutboxRelay(pool, { info: logInfo, warn: logWarn, error: logError });
 
   const app = await createApp({
     apiTitle: "IntelliRAG API",
@@ -363,15 +341,12 @@ async function main() {
     auditLogger,
     dbQueryFn: () => queryFn("SELECT 1"),
     logWarnFn: logWarn,
+    instrument: registerRequestTracing,
     domainRoutes: async (app) => {
       const storageProvider = createStorageProvider();
       const deps = { queryFn, getClient, llmProvider, storageProvider };
       // FR-004: Increase bodyLimit to 250MB
       await app.register(import("@fastify/multipart"), { limits: { fileSize: 262_144_000 } });
-
-      // Auth routes (login, logout, me, refresh)
-      const authRoutes = createAuthRoutes({ queryFn, auth: authMiddleware });
-      await app.register(authRoutes);
 
       // LLM config routes (provider management, system prompts)
       const llmConfigRoutes = createLlmConfigRoutes({ queryFn, llmProvider });
@@ -411,6 +386,8 @@ async function main() {
   const shutdown = async (signal: string) => {
     logInfo(`Received ${signal}, shutting down gracefully...`);
     await app.close();
+    await stopOutboxRelay();
+    await shutdownTelemetry();
     await pool.end();
     process.exit(0);
   };

@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://puda.local/platform-catalogue/schemas/topics/evidence.custody.v1.json",
+  "title": "evidence.custody.v1",
+  "description": "Evidence service appended a chain-of-custody event for an evidence item. Payload (envelope.data) of evidence.custody.v1; ids and classification fields only, no PII.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "custody_event_id",
+    "evidence_id",
+    "custody_seq",
+    "action",
+    "to_holder"
+  ],
+  "properties": {
+    "custody_event_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "evidence_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "custody_seq": {
+      "description": "Monotonic per evidence_id; gap-free.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "prev_custody_event_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "action": {
+      "type": "string",
+      "enum": [
+        "seized",
+        "transferred",
+        "received",
+        "sent_for_analysis",
+        "returned",
+        "disposed"
+      ]
+    },
+    "from_holder": {
+      "$ref": "#/$defs/holder"
+    },
+    "to_holder": {
+      "$ref": "#/$defs/holder"
+    }
+  },
+  "$defs": {
+    "holder": {
+      "description": "Custodian: a user sub or an organisational unit (hierarchy node) id.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id"
+      ],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "unit",
+            "user"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9._:@-]+$"
+        }
+      }
+    }
+  }
+}

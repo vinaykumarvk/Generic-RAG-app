@@ -6,6 +6,7 @@
 import { FastifyInstance } from "fastify";
 import { send400, send404, sendError } from "@puda/api-core";
 import type { QueryFn } from "@puda/api-core";
+import { documentScopeClause, scopeNodesOf } from "../scope/document-scope";
 
 export function createOrgUnitRoutes(app: FastifyInstance, deps: { queryFn: QueryFn }) {
   const { queryFn } = deps;
@@ -112,11 +113,14 @@ export function createOrgUnitRoutes(app: FastifyInstance, deps: { queryFn: Query
     "/api/v1/workspaces/:wid/org-units/:id",
     async (request, reply) => {
       const { wid, id } = request.params;
+      const docCountParams: unknown[] = [id, wid];
+      // Split-corpus scope (D-P6-7): the document count covers only documents this caller may see.
+      const docCountScope = documentScopeClause("", scopeNodesOf(request), docCountParams);
 
       const [unitResult, childrenResult, docCountResult] = await Promise.all([
         queryFn("SELECT * FROM org_unit WHERE org_unit_id = $1 AND workspace_id = $2", [id, wid]),
         queryFn("SELECT org_unit_id, name, is_active FROM org_unit WHERE parent_id = $1 AND workspace_id = $2 ORDER BY name", [id, wid]),
-        queryFn("SELECT count(*) FROM document WHERE org_unit_id = $1 AND workspace_id = $2 AND status != 'DELETED'", [id, wid]),
+        queryFn(`SELECT count(*) FROM document WHERE org_unit_id = $1 AND workspace_id = $2 AND status != 'DELETED' AND ${docCountScope}`, docCountParams),
       ]);
 
       if (unitResult.rows.length === 0) return send404(reply, "Org unit not found");

@@ -25,7 +25,7 @@ export function EditUserModal({ user, onSuccess, onCancel }: EditUserModalProps)
 
   const updateMutation = useMutation({
     mutationFn: (data: { full_name: string; user_type: string }) =>
-      apiPatch(`/api/v1/users/${user.user_id}`, data),
+      apiPatch(`/api/knowledge/v1/users/${user.user_id}`, data),
     onSuccess: () => {
       onSuccess();
     },

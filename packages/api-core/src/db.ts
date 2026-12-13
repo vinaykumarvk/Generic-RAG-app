@@ -8,6 +8,22 @@ export interface CreatePoolConfig {
   logWarnFn: (message: string, fields?: Record<string, unknown>) => void;
 }
 
+/**
+ * node-postgres only listens for errors on *idle* pooled clients. A client that is checked out between two queries
+ * (a transaction awaiting other I/O, the outbox relay awaiting a publish) emits an unhandled 'error' when the database
+ * goes away (e.g. 57P01 admin shutdown) and Node exits. Give the pool and every client it creates a listener, so an
+ * outage only fails the in-flight work: the broken client is discarded on release, /ready reports 503 and the pool
+ * reconnects when the database returns (CF-HEALTH).
+ */
+export function hardenPool(pool: pg.Pool, logWarnFn: (message: string, fields?: Record<string, unknown>) => void): pg.Pool {
+  const describe = (err: unknown) => ({ error: err instanceof Error ? err.message : String(err) });
+  pool.on("error", (err) => logWarnFn("DB_POOL_IDLE_CLIENT_ERROR", describe(err)));
+  pool.on("connect", (client) => {
+    client.on("error", (err) => logWarnFn("DB_CLIENT_ERROR", describe(err)));
+  });
+  return pool;
+}
+
 export function createPool(config: CreatePoolConfig) {
   const { envPrefix, defaultTestUrl, logWarnFn } = config;
   const isTestRuntime = process.env.NODE_ENV === "test" || process.env.VITEST === "true";
@@ -45,6 +61,7 @@ export function createPool(config: CreatePoolConfig) {
     statement_timeout: Number(process.env.DB_STATEMENT_TIMEOUT_MS) || 30000,
     ssl: resolveSslConfig(),
   });
+  hardenPool(pool, logWarnFn);
 
   // Periodic pool metrics (every 30s)
   if (!isTestRuntime) {

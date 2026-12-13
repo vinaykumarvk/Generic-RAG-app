@@ -3,6 +3,7 @@
  */
 
 import { FastifyInstance, FastifyReply } from "fastify";
+import { documentScopeClause, documentRefScopeClause, scopeNodesOf } from "../scope/document-scope";
 import { sendError, logError } from "@puda/api-core";
 import type { QueryFn } from "@puda/api-core";
 
@@ -15,6 +16,17 @@ export function createAnalyticsRoutes(app: FastifyInstance, deps: { queryFn: Que
     async (request) => {
       const { wid } = request.params;
       const days = Math.min(90, Math.max(1, parseInt(request.query.days || "30", 10)));
+      // Split-corpus scope (D-P6-7): document analytics count only the documents this caller may see.
+      const scopeNodes = scopeNodesOf(request);
+      const usageParams: unknown[] = [wid, days];
+      const workerScope = documentScopeClause("d", scopeNodes, usageParams);
+      const kgScope = documentRefScopeClause("kp.document_id", scopeNodes, usageParams);
+      const statusParams: unknown[] = [wid];
+      const statusScope = documentScopeClause("", scopeNodes, statusParams);
+      const mimeParams: unknown[] = [wid];
+      const mimeScope = documentScopeClause("", scopeNodes, mimeParams);
+      const ocrParams: unknown[] = [wid];
+      const ocrScope = documentScopeClause("", scopeNodes, ocrParams);
 
       const [queries, latency, cacheHits, avgRating, topQuestions, llmUsage, docStats, fileTypeStats, ocrStats] = await Promise.all([
         // Queries per day
@@ -93,6 +105,7 @@ export function createAnalyticsRoutes(app: FastifyInstance, deps: { queryFn: Que
                ON mpl.entity_type = 'DOCUMENT'
               AND mpl.entity_id = d.document_id::text
              WHERE d.workspace_id = $1
+               AND ${workerScope}
                AND mpl.use_case = 'metadata_extract'
                AND mpl.created_at > now() - $2::int * interval '1 day'
              GROUP BY COALESCE(mpl.provider, 'worker'), COALESCE(mpl.model_name, 'unknown')
@@ -109,6 +122,7 @@ export function createAnalyticsRoutes(app: FastifyInstance, deps: { queryFn: Que
                NULL::numeric AS avg_latency
              FROM kg_provenance kp
              WHERE kp.workspace_id = $1
+               AND ${kgScope}
                AND kp.document_id IS NOT NULL
                AND kp.extraction_model IS NOT NULL
                AND kp.extracted_at > now() - $2::int * interval '1 day'
@@ -131,21 +145,21 @@ export function createAnalyticsRoutes(app: FastifyInstance, deps: { queryFn: Que
            FROM combined
            GROUP BY provider, model_name
            ORDER BY calls DESC, provider, model_name`,
-          [wid, days]
+          usageParams
         ),
         // Document processing stats
         queryFn(
           `SELECT status, count(*) as count
-           FROM document WHERE workspace_id = $1 AND status != 'DELETED'
+           FROM document WHERE workspace_id = $1 AND status != 'DELETED' AND ${statusScope}
            GROUP BY status`,
-          [wid]
+          statusParams
         ),
         // File type distribution
         queryFn(
           `SELECT mime_type, count(*) as count
-           FROM document WHERE workspace_id = $1 AND status != 'DELETED'
+           FROM document WHERE workspace_id = $1 AND status != 'DELETED' AND ${mimeScope}
            GROUP BY mime_type ORDER BY count DESC`,
-          [wid]
+          mimeParams
         ),
         // FR-020: OCR rate metric
         queryFn(
@@ -153,8 +167,8 @@ export function createAnalyticsRoutes(app: FastifyInstance, deps: { queryFn: Que
              count(*) FILTER (WHERE review_required = true) as ocr_flagged,
              count(*) as total,
              avg(metadata_confidence) as avg_metadata_confidence
-           FROM document WHERE workspace_id = $1 AND status != 'DELETED'`,
-          [wid]
+           FROM document WHERE workspace_id = $1 AND status != 'DELETED' AND ${ocrScope}`,
+          ocrParams
         ),
       ]);
 

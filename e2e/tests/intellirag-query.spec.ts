@@ -97,35 +97,35 @@ async function seedAuth(page: Page) {
 }
 
 async function installApiMocks(page: Page) {
-  await page.route("**/api/v1/**", async (route) => {
+  await page.route("**/api/knowledge/v1/**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     const path = url.pathname;
 
-    if (req.method() === "GET" && path === "/api/v1/users/me") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/users/me") {
       return route.fulfill({ status: 200, json: mockUser });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces") {
       return route.fulfill({ status: 200, json: { workspaces: [mockWorkspace] } });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces/ws-1") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces/ws-1") {
       return route.fulfill({ status: 200, json: mockWorkspace });
     }
 
     // Conversations list
-    if (req.method() === "GET" && path === "/api/v1/workspaces/ws-1/conversations") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces/ws-1/conversations") {
       return route.fulfill({ status: 200, json: { conversations: mockConversations } });
     }
 
     // Single conversation messages
-    if (req.method() === "GET" && path === "/api/v1/workspaces/ws-1/conversations/conv-1") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces/ws-1/conversations/conv-1") {
       return route.fulfill({ status: 200, json: mockConversationMessages });
     }
 
     // Query endpoint
-    if (req.method() === "POST" && path === "/api/v1/workspaces/ws-1/query") {
+    if (req.method() === "POST" && path === "/api/knowledge/v1/workspaces/ws-1/query") {
       return route.fulfill({
         status: 200,
         json: {
@@ -166,7 +166,7 @@ test.describe("IntelliRAG Query (TC-FR018 / TC-FR012)", () => {
   });
 
   test("query page shows conversation sidebar and chat panel (TC-FR018-01)", async ({ page }) => {
-    await page.goto("/workspace/ws-1/query");
+    await page.goto("/knowledge/workspace/ws-1/query");
 
     // "New conversation" button should be visible in the sidebar
     await expect(page.getByRole("button", { name: /new conversation/i })).toBeVisible({ timeout: 10000 });
@@ -180,7 +180,7 @@ test.describe("IntelliRAG Query (TC-FR018 / TC-FR012)", () => {
   });
 
   test("preset selector shows concise/balanced/detailed options (TC-FR018-02)", async ({ page }) => {
-    await page.goto("/workspace/ws-1/query");
+    await page.goto("/knowledge/workspace/ws-1/query");
     await expect(page.getByPlaceholder(/ask a question about your documents/i)).toBeVisible({ timeout: 10000 });
 
     // Three preset buttons
@@ -198,7 +198,7 @@ test.describe("IntelliRAG Query (TC-FR018 / TC-FR012)", () => {
   });
 
   test("chat input accepts text and has send button (TC-FR018-03)", async ({ page }) => {
-    await page.goto("/workspace/ws-1/query");
+    await page.goto("/knowledge/workspace/ws-1/query");
     await expect(page.getByPlaceholder(/ask a question about your documents/i)).toBeVisible({ timeout: 10000 });
 
     const chatInput = page.getByPlaceholder(/ask a question about your documents/i);
@@ -217,7 +217,7 @@ test.describe("IntelliRAG Query (TC-FR018 / TC-FR012)", () => {
   });
 
   test("conversation list shows previous conversations (TC-FR018-04)", async ({ page }) => {
-    await page.goto("/workspace/ws-1/query");
+    await page.goto("/knowledge/workspace/ws-1/query");
     await expect(page.getByRole("button", { name: /new conversation/i })).toBeVisible({ timeout: 10000 });
 
     // Previous conversation titles should appear in the sidebar
@@ -230,7 +230,7 @@ test.describe("IntelliRAG Query (TC-FR018 / TC-FR012)", () => {
   });
 
   test("citation panel shows source references (TC-FR018-05)", async ({ page }) => {
-    await page.goto("/workspace/ws-1/query");
+    await page.goto("/knowledge/workspace/ws-1/query");
     await expect(page.getByRole("button", { name: /new conversation/i })).toBeVisible({ timeout: 10000 });
 
     // Click on an existing conversation to load messages with citations

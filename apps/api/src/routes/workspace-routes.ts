@@ -8,6 +8,7 @@ import * as path from "node:path";
 import { send400, send404, sendError, logError } from "@puda/api-core";
 import type { QueryFn, GetClientFn, LlmProvider } from "@puda/api-core";
 import { UpdateWorkspaceSchema } from "@puda/shared";
+import { documentScopeClause, scopeNodesOf } from "../scope/document-scope";
 
 export interface WorkspaceRouteDeps {
   queryFn: QueryFn;
@@ -120,12 +121,15 @@ export function createWorkspaceRoutes(app: FastifyInstance, deps: WorkspaceRoute
   // Get workspace by ID
   app.get<{ Params: { wid: string } }>("/api/v1/workspaces/:wid", async (request, reply) => {
     const { wid } = request.params;
+    const params: unknown[] = [wid];
+    // Split-corpus scope (D-P6-7): the document count covers only documents this caller may see.
+    const scope = documentScopeClause("d", scopeNodesOf(request), params);
     const result = await queryFn(
       `SELECT w.*,
          (SELECT count(*) FROM workspace_member wm WHERE wm.workspace_id = w.workspace_id) as member_count,
-         (SELECT count(*) FROM document d WHERE d.workspace_id = w.workspace_id AND d.status != 'DELETED') as document_count
+         (SELECT count(*) FROM document d WHERE d.workspace_id = w.workspace_id AND d.status != 'DELETED' AND ${scope}) as document_count
        FROM workspace w WHERE w.workspace_id = $1`,
-      [wid]
+      params
     );
     if (result.rows.length === 0) return send404(reply, "Workspace not found");
     return result.rows[0];

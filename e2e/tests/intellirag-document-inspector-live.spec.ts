@@ -2,25 +2,20 @@ import { test, expect } from "@playwright/test";
 
 const workspaceId = process.env.E2E_WORKSPACE_ID;
 const documentId = process.env.E2E_DOCUMENT_ID;
-const username = process.env.E2E_USERNAME;
-const password = process.env.E2E_PASSWORD;
+// Sign-in is the platform's (ADR-006 D-P6-6): a platform access token for the audience knowledge, issued by the
+// platform for the test user, is sent as the pp_at_knowledge cookie.
+const accessToken = process.env.E2E_PLATFORM_ACCESS_TOKEN;
+const baseURL = process.env.E2E_BASE_URL || "http://localhost:5173";
 
-test.use({
-  baseURL: process.env.E2E_BASE_URL || "http://localhost:5173",
-});
+test.use({ baseURL });
 
 test.describe("IntelliRAG document inspector live smoke", () => {
-  test.skip(!workspaceId || !documentId || !username || !password, "Live E2E env vars are required");
+  test.skip(!workspaceId || !documentId || !accessToken, "Live E2E env vars are required");
 
-  test("shows extracted text, chunks, nodes, and edges for a real document", async ({ page }) => {
-    await page.goto("/login");
+  test("shows extracted text, chunks, nodes, and edges for a real document", async ({ page, context }) => {
+    await context.addCookies([{ name: "pp_at_knowledge", value: accessToken!, url: baseURL, httpOnly: true }]);
 
-    await page.getByRole("textbox", { name: "Username" }).fill(username!);
-    await page.getByLabel("Password", { exact: true }).fill(password!);
-    await page.getByRole("button", { name: /sign in/i }).click();
-    await expect(page).not.toHaveURL(/\/login$/, { timeout: 10000 });
-
-    await page.goto(`/workspace/${workspaceId}/documents/${documentId}`);
+    await page.goto(`/knowledge/workspace/${workspaceId}/documents/${documentId}`);
 
     const skipTourButton = page.getByRole("button", { name: /skip tour/i });
     await skipTourButton.click({ timeout: 10000 }).catch(async () => {

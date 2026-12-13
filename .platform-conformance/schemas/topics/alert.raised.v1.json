@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://puda.local/platform-catalogue/schemas/topics/alert.raised.v1.json",
+  "title": "alert.raised.v1",
+  "description": "A domain service raised an alert for notification and the Case360 read model. Payload (envelope.data) of alert.raised.v1; ids and classification fields only, no PII.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "alert_id",
+    "alert_type",
+    "severity",
+    "source_ref",
+    "subject_refs"
+  ],
+  "properties": {
+    "alert_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "alert_type": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*(\\.[a-z0-9_]+)*$",
+      "maxLength": 64
+    },
+    "severity": {
+      "type": "string",
+      "enum": [
+        "low",
+        "medium",
+        "high",
+        "critical"
+      ]
+    },
+    "source_ref": {
+      "description": "Pointer to a record owned by another service (id only, D6).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "service",
+        "record_id"
+      ],
+      "properties": {
+        "service": {
+          "type": "string",
+          "enum": [
+            "ai-gateway",
+            "audit-ledger",
+            "case-fir",
+            "documents-ocr",
+            "dopams",
+            "entity-registry",
+            "evidence",
+            "forensic",
+            "identity-postings",
+            "iqw",
+            "kavach",
+            "knowledge",
+            "notifications",
+            "read-models",
+            "search",
+            "social-media"
+          ]
+        },
+        "record_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[A-Za-z0-9._:-]+$"
+        }
+      }
+    },
+    "subject_refs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "description": "Pointer to a record owned by another service (id only, D6).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "service",
+          "record_id"
+        ],
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": [
+              "ai-gateway",
+              "audit-ledger",
+              "case-fir",
+              "documents-ocr",
+              "dopams",
+              "entity-registry",
+              "evidence",
+              "forensic",
+              "identity-postings",
+              "iqw",
+              "kavach",
+              "knowledge",
+              "notifications",
+              "read-models",
+              "search",
+              "social-media"
+            ]
+          },
+          "record_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9._:-]+$"
+          }
+        }
+      }
+    }
+  }
+}

@@ -87,26 +87,26 @@ async function seedAuth(page: Page, user: typeof adminUser) {
 }
 
 async function installApiMocks(page: Page, user: typeof adminUser) {
-  await page.route("**/api/v1/**", async (route) => {
+  await page.route("**/api/knowledge/v1/**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     const path = url.pathname;
 
-    if (req.method() === "GET" && path === "/api/v1/users/me") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/users/me") {
       return route.fulfill({ status: 200, json: user });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces") {
       return route.fulfill({ status: 200, json: { workspaces: [] } });
     }
 
     // LLM providers list
-    if (req.method() === "GET" && path === "/api/v1/admin/llm/providers") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/admin/llm/providers") {
       return route.fulfill({ status: 200, json: { providers: mockProviders } });
     }
 
     // LLM test endpoint
-    if (req.method() === "POST" && path === "/api/v1/admin/llm/test") {
+    if (req.method() === "POST" && path === "/api/knowledge/v1/admin/llm/test") {
       const body = JSON.parse(req.postData() || "{}");
       const configId = body.config_id;
 
@@ -137,7 +137,7 @@ test.describe("IntelliRAG Administration (TC-FR022)", () => {
     await seedAuth(page, adminUser);
     await installApiMocks(page, adminUser);
 
-    await page.goto("/admin");
+    await page.goto("/knowledge/admin");
 
     // Page heading
     await expect(page.getByRole("heading", { name: /administration/i })).toBeVisible({ timeout: 10000 });
@@ -169,7 +169,7 @@ test.describe("IntelliRAG Administration (TC-FR022)", () => {
     await seedAuth(page, adminUser);
     await installApiMocks(page, adminUser);
 
-    await page.goto("/admin");
+    await page.goto("/knowledge/admin");
     await expect(page.getByText("LLM Providers")).toBeVisible({ timeout: 10000 });
 
     // Click the first "Test" button (for GPT-4o Production)
@@ -184,7 +184,7 @@ test.describe("IntelliRAG Administration (TC-FR022)", () => {
     await seedAuth(page, regularUser);
     await installApiMocks(page, regularUser);
 
-    await page.goto("/admin");
+    await page.goto("/knowledge/admin");
 
     // The AdminPage checks isAdmin and shows a gatekeeper message
     await expect(page.getByText("Admin access required")).toBeVisible({ timeout: 10000 });

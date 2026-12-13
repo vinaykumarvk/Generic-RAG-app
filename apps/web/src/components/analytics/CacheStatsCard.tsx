@@ -12,7 +12,7 @@ export function CacheStatsCard({ workspaceId }: { workspaceId: string }) {
     queryKey: ["cache-stats", workspaceId],
     queryFn: () =>
       apiFetch<CacheStatsResponse>(
-        `/api/v1/workspaces/${workspaceId}/analytics/cache-stats`
+        `/api/knowledge/v1/workspaces/${workspaceId}/analytics/cache-stats`
       ),
     enabled: !!workspaceId,
   });

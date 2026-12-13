@@ -12,9 +12,11 @@ export default defineConfig(({ mode }) => {
     process.env.VITE_API_BASE_URL ||
     webEnv.VITE_API_BASE_URL ||
     rootEnv.VITE_API_BASE_URL ||
-    "http://localhost:3001";
+    "http://localhost:3001"; // dev server fallback
 
   return {
+    // Served by the platform edge under /knowledge/ (ADR-006 D-P6-6); the API is under /api/knowledge/.
+    base: "/knowledge/",
     plugins: [react()],
     resolve: {
       alias: {
@@ -24,9 +26,11 @@ export default defineConfig(({ mode }) => {
     server: {
       port: 5173,
       proxy: {
-        "/api": {
+        // Dev stand-in for the edge: /api/knowledge/v1/... -> the API's /api/v1/...
+        "/api/knowledge/": {
           target: proxyTarget,
           changeOrigin: true,
+          rewrite: (p: string) => p.replace(/^\/api\/knowledge\//, "/api/"),
         },
       },
     },

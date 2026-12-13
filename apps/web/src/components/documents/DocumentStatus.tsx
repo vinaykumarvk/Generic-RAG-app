@@ -29,7 +29,7 @@ export function DocumentStatus({ workspaceId, documentId }: { workspaceId: strin
       while (!cancelled) {
         try {
           const data = await apiFetch<{ status: string; jobs: PipelineStep[] }>(
-            `/api/v1/workspaces/${workspaceId}/documents/${documentId}`
+            `/api/knowledge/v1/workspaces/${workspaceId}/documents/${documentId}`
           );
           if (!cancelled) {
             setStatus(data);

@@ -28,7 +28,7 @@ interface NodeDetailPanelProps {
 export function NodeDetailPanel({ workspaceId, nodeId, onClose }: NodeDetailPanelProps) {
   const { data: node, isLoading } = useQuery({
     queryKey: ["graph-node", nodeId],
-    queryFn: () => apiFetch<NodeDetail>(`/api/v1/workspaces/${workspaceId}/graph/nodes/${nodeId}`),
+    queryFn: () => apiFetch<NodeDetail>(`/api/knowledge/v1/workspaces/${workspaceId}/graph/nodes/${nodeId}`),
     enabled: !!nodeId,
   });
 

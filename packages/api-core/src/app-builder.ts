@@ -25,6 +25,8 @@ export interface AppBuilderConfig {
   dbQueryFn: () => Promise<{ rows: Record<string, unknown>[] }>;
   logWarnFn: (message: string, fields?: Record<string, unknown>) => void;
   domainRoutes: (app: FastifyInstance) => Promise<void>;
+  /** Registered first, before every other hook (request tracing: its span covers authentication too). */
+  instrument?: (app: FastifyInstance) => void;
 }
 
 export async function createApp(config: AppBuilderConfig, logger = true): Promise<FastifyInstance> {
@@ -38,6 +40,7 @@ export async function createApp(config: AppBuilderConfig, logger = true): Promis
     dbQueryFn,
     logWarnFn,
     domainRoutes,
+    instrument,
   } = config;
 
   const isTestRuntime = process.env.NODE_ENV === "test" || process.env.VITEST === "true";
@@ -52,6 +55,7 @@ export async function createApp(config: AppBuilderConfig, logger = true): Promis
     : isTestRuntime ? true : [];
 
   const app = Fastify({ logger, bodyLimit: 10_485_760 });
+  instrument?.(app);
 
   await app.register(helmet, {
     contentSecurityPolicy: {

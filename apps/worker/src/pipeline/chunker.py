@@ -8,6 +8,7 @@ import logging
 from psycopg2.extras import execute_values
 from ..config import config
 from ..db import get_connection, get_cursor
+from ..audit_events import deleted_rows, record_audit
 from .embedder import _get_embeddings
 from .table_semantics import build_semantic_table_chunks, strip_table_json_blocks
 
@@ -139,6 +140,19 @@ def chunk_document(document_id: str, workspace_id: str):
         with get_cursor(conn) as cur:
             # Remove existing chunks for this document
             cur.execute("DELETE FROM chunk WHERE document_id = %s", (document_id,))
+            removed = deleted_rows(cur)
+            if removed:
+                # Deletion audit (D-P6-8), in the same transaction as the delete.
+                record_audit(
+                    cur,
+                    action="chunk.delete",
+                    resource_type="document",
+                    resource_id=document_id,
+                    workspace_id=workspace_id,
+                    document_id=document_id,
+                    details={"deleted": removed, "reason": "rechunk"},
+                    subtype="DELETE",
+                )
 
             rows = [
                 (

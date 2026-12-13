@@ -1114,3 +1114,8 @@
     color: rgb(var(--color-text-secondary));
   }
 }
+
+/* Masked secret field (provider API keys): hidden like a password field without being one. */
+.masked-secret {
+  -webkit-text-security: disc;
+}

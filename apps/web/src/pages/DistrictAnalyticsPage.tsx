@@ -56,7 +56,7 @@ export function DistrictAnalyticsPage() {
 
   const { data: filterOptions } = useQuery({
     queryKey: ["district-filter-options", workspaceId],
-    queryFn: () => apiFetch<DistrictFilterOptions>(`/api/v1/workspaces/${workspaceId}/district/analytics/filter-options`),
+    queryFn: () => apiFetch<DistrictFilterOptions>(`/api/knowledge/v1/workspaces/${workspaceId}/district/analytics/filter-options`),
     enabled: !!workspaceId,
   });
 
@@ -92,7 +92,7 @@ export function DistrictAnalyticsPage() {
   }, [bucket, commercialSafe, courtLevels, dateFrom, dateTo, districtKeys, dispositions, languages, offenceCategories, sections, sources, stateCodes, statutes]);
 
   const refreshMutation = useMutation({
-    mutationFn: () => apiPost(`/api/v1/workspaces/${workspaceId}/district/analytics/refresh`, {}),
+    mutationFn: () => apiPost(`/api/knowledge/v1/workspaces/${workspaceId}/district/analytics/refresh`, {}),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["district-analytics-summary", workspaceId] });
       queryClient.invalidateQueries({ queryKey: ["district-analytics-coverage", workspaceId] });
@@ -107,8 +107,8 @@ export function DistrictAnalyticsPage() {
 
   if (!workspaceId) return null;
 
-  const analyticsCsvUrl = buildApiUrl(`/api/v1/workspaces/${workspaceId}/district/analytics/export.csv?${queryString}`);
-  const cnrCsvUrl = buildApiUrl(`/api/v1/workspaces/${workspaceId}/district/analytics/cnrs.csv?${queryString}`);
+  const analyticsCsvUrl = buildApiUrl(`/api/knowledge/v1/workspaces/${workspaceId}/district/analytics/export.csv?${queryString}`);
+  const cnrCsvUrl = buildApiUrl(`/api/knowledge/v1/workspaces/${workspaceId}/district/analytics/cnrs.csv?${queryString}`);
 
   return (
     <div className="space-y-6">

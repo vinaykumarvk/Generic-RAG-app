@@ -13,7 +13,9 @@ API_CLOUDSQL_INSTANCES="${API_CLOUDSQL_INSTANCES:-policing-apps:asia-southeast1:
 WORKER_CLOUDSQL_INSTANCES="${WORKER_CLOUDSQL_INSTANCES:-$API_CLOUDSQL_INSTANCES}"
 API_ALLOWED_ORIGINS="${API_ALLOWED_ORIGINS:-https://police-cases-kb-809677427844.asia-southeast1.run.app}"
 API_DATABASE_SECRET="${API_DATABASE_SECRET:-police-cases-kb-database-url:latest}"
-API_JWT_SECRET="${API_JWT_SECRET:-police-cases-kb-jwt-secret:latest}"
+# Platform access-token verification (ADR-006 D-P6-6): the platform-api JWKS URL (https).
+API_PLATFORM_TOKEN_JWKS_URL="${API_PLATFORM_TOKEN_JWKS_URL:?Set API_PLATFORM_TOKEN_JWKS_URL to platform-api /api/v1/platform/.well-known/jwks.json}"
+API_PLATFORM_TOKEN_ISSUER="${API_PLATFORM_TOKEN_ISSUER:-platform-api}"
 API_OPENROUTER_KEY_SECRET="${API_OPENROUTER_KEY_SECRET:-openrouter-api-key:latest}"
 API_OPENAI_KEY_SECRET="${API_OPENAI_KEY_SECRET:-openai-api-key:latest}"
 WEB_API_UPSTREAM="${WEB_API_UPSTREAM:-https://police-cases-kb-api-809677427844.asia-southeast1.run.app}"
@@ -215,8 +217,8 @@ gcloud run deploy "$API_SERVICE" \
   --min-instances 0 \
   --max-instances 10 \
   --add-cloudsql-instances "$API_CLOUDSQL_INSTANCES" \
-  --set-env-vars "NODE_ENV=production,DATABASE_SSL=false,ALLOWED_ORIGINS=${API_ALLOWED_ORIGINS},STORAGE_BASE_DIR=./uploads,ALLOW_LOCAL_STORAGE_SHARED_MOUNT=true" \
-  --set-secrets "DATABASE_URL=${API_DATABASE_SECRET},JWT_SECRET=${API_JWT_SECRET},OPENROUTER_API_KEY=${API_OPENROUTER_KEY_SECRET},OPENAI_API_KEY=${API_OPENAI_KEY_SECRET}" \
+  --set-env-vars "NODE_ENV=production,DATABASE_SSL=false,ALLOWED_ORIGINS=${API_ALLOWED_ORIGINS},STORAGE_BASE_DIR=./uploads,ALLOW_LOCAL_STORAGE_SHARED_MOUNT=true,PLATFORM_TOKEN_JWKS_URL=${API_PLATFORM_TOKEN_JWKS_URL},PLATFORM_TOKEN_ISSUER=${API_PLATFORM_TOKEN_ISSUER},PLATFORM_TOKEN_AUDIENCE=knowledge" \
+  --set-secrets "DATABASE_URL=${API_DATABASE_SECRET},OPENROUTER_API_KEY=${API_OPENROUTER_KEY_SECRET},OPENAI_API_KEY=${API_OPENAI_KEY_SECRET}" \
   "${api_volume_args[@]+"${api_volume_args[@]}"}" \
   --quiet
 API_URL="$(get_service_url "$API_SERVICE")"

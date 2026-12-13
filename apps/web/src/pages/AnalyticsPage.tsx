@@ -100,7 +100,7 @@ export function AnalyticsPage() {
     queryKey: ["analytics-export", workspaceId, computedDays],
     queryFn: () =>
       apiFetch<AnalyticsData>(
-        `/api/v1/workspaces/${workspaceId}/analytics?days=${computedDays}`
+        `/api/knowledge/v1/workspaces/${workspaceId}/analytics?days=${computedDays}`
       ),
     enabled: !!workspaceId,
   });

@@ -29,7 +29,7 @@ export function IngestionVolumeChart({ workspaceId }: { workspaceId: string }) {
     queryKey: ["ingestion-volume", workspaceId, days],
     queryFn: () =>
       apiFetch<IngestionVolumeResponse>(
-        `/api/v1/workspaces/${workspaceId}/admin/ingestion-volume?days=${days}`
+        `/api/knowledge/v1/workspaces/${workspaceId}/admin/ingestion-volume?days=${days}`
       ),
     enabled: !!workspaceId,
   });

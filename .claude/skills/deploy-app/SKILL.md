@@ -1622,7 +1622,7 @@ psql "$DB_URL" -c "\dt" 2>/dev/null | head -20
 | Cause | How to Detect | Fix |
 |-------|--------------|-----|
 | `DATABASE_SSL` not set | Logs: `"The server does not support SSL connections"` — `@puda/api-core` defaults to `ssl: { rejectUnauthorized: true }` | Add `DATABASE_SSL=false` to `--set-env-vars` |
-| `DATABASE_SSL=false` but env var prefix mismatch | Logs: `"FATAL: DATABASE_SSL=false is not allowed in production (except Cloud SQL Unix sockets)"` | The SSL safety check in `api-core/db.ts` looks for `${envPrefix}_DATABASE_URL` (e.g., `DOPAMS_DATABASE_URL`) to detect Unix sockets, but Cloud Run secret is mapped to `DATABASE_URL`. Fix: ensure `db.ts` also checks fallback `DATABASE_URL` |
+| `DATABASE_SSL=false` but env var prefix mismatch | Logs: `"FATAL: DATABASE_SSL=false is not allowed in production (except Cloud SQL Unix sockets)"` | The SSL safety check in `api-core/db.ts` looks for `${envPrefix}_DATABASE_URL` (a service-prefixed name) to detect Unix sockets, but Cloud Run secret is mapped to `DATABASE_URL`. Fix: ensure `db.ts` also checks fallback `DATABASE_URL` |
 | Cloud SQL instances annotation missing | Logs: `"connect ENOENT /cloudsql/policing-apps:asia-southeast1:policing-db-v2/.s.PGSQL.5432"` | Add `--add-cloudsql-instances "policing-apps:asia-southeast1:policing-db,policing-apps:asia-southeast1:policing-db-v2"` to deploy command |
 
 **Quick diagnostic**:

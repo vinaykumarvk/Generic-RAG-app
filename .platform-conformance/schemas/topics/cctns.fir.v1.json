@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://puda.local/platform-catalogue/schemas/topics/cctns.fir.v1.json",
+  "title": "cctns.fir.v1",
+  "description": "Payload (envelope.data) of cctns.fir.v1 on the platform envelope (ADR-006 Phase 4, catalogue 1.3.0): thin change notification for one committed FIR version; consumers fetch the detail by fir_id. The envelope event_key is <fir_id>:<record_version> (the idempotency key).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["fir_id", "record_version", "change_seq", "change_type", "ps_cd", "changed_at", "source"],
+  "properties": {
+    "fir_id": { "type": "integer", "minimum": 1 },
+    "record_version": { "type": "integer", "minimum": 1 },
+    "change_seq": { "type": "integer", "minimum": 1, "description": "CCTNS change-feed sequence (cursor value)" },
+    "change_type": { "enum": ["INSERT", "UPDATE"] },
+    "fir_reg_num": { "type": ["string", "null"] },
+    "ps_cd": { "type": "string", "maxLength": 12 },
+    "changed_at": { "type": "string", "format": "date-time", "description": "CCTNS change-feed changed_at, UTC" },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["connector", "mode"],
+      "properties": {
+        "connector": { "const": "cctns" },
+        "mode": { "enum": ["simulator", "real"] }
+      }
+    }
+  }
+}

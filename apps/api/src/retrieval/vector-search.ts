@@ -9,6 +9,7 @@ import {
   JUDGMENT_SELECT_FIELDS,
   type JudgmentSearchFilters,
 } from "./judgment-filters";
+import { documentScopeClause } from "../scope/document-scope";
 
 export interface VectorSearchResult {
   chunk_id: string;
@@ -66,6 +67,8 @@ export async function vectorSearch(
   query: string,
   maxResults: number,
   filters?: JudgmentSearchFilters,
+  /** The token's scope.nodes (D-P6-7). Default: none, i.e. reference documents only (fail closed). */
+  scopeNodes: readonly string[] = [],
 ): Promise<{ results: VectorSearchResult[]; latencyMs: number }> {
   const start = Date.now();
 
@@ -92,6 +95,8 @@ export async function vectorSearch(
   }
 
   filterClause += appendJudgmentFilters(filters, params);
+  // Split-corpus scope as a SQL pre-filter (R-P6-4): out-of-scope case chunks never enter the candidate set.
+  filterClause += ` AND ${documentScopeClause("d", scopeNodes, params)}`;
 
   const result = await deps.queryFn(
     `SELECT c.chunk_id, c.document_id, c.content, c.chunk_type, c.page_start, c.heading_path,

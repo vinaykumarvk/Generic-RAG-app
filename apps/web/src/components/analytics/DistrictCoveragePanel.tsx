@@ -55,12 +55,12 @@ function labelWithCode(name: string | null | undefined, code: number | null): st
 export function DistrictCoveragePanel({ workspaceId, queryString }: { workspaceId: string; queryString: string }) {
   const { data: summary, isLoading: summaryLoading, error: summaryError } = useQuery({
     queryKey: ["district-analytics-summary", workspaceId, queryString],
-    queryFn: () => apiFetch<DistrictSummary>(`/api/v1/workspaces/${workspaceId}/district/analytics/summary?${queryString}`),
+    queryFn: () => apiFetch<DistrictSummary>(`/api/knowledge/v1/workspaces/${workspaceId}/district/analytics/summary?${queryString}`),
     enabled: !!workspaceId,
   });
   const { data: coverage, isLoading: coverageLoading } = useQuery({
     queryKey: ["district-analytics-coverage", workspaceId, queryString],
-    queryFn: () => apiFetch<CoverageResponse>(`/api/v1/workspaces/${workspaceId}/district/analytics/coverage?${queryString}`),
+    queryFn: () => apiFetch<CoverageResponse>(`/api/knowledge/v1/workspaces/${workspaceId}/district/analytics/coverage?${queryString}`),
     enabled: !!workspaceId,
   });
 

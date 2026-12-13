@@ -89,7 +89,7 @@ export function AnswerJourneyPanel({ workspaceId, messageId }: AnswerJourneyPane
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["answer-journey", workspaceId, messageId],
-    queryFn: () => apiFetch<JourneyResponse>(`/api/v1/workspaces/${workspaceId}/messages/${messageId}/trace`),
+    queryFn: () => apiFetch<JourneyResponse>(`/api/knowledge/v1/workspaces/${workspaceId}/messages/${messageId}/trace`),
   });
 
   const trace = data?.trace || null;

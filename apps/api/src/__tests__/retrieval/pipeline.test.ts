@@ -224,6 +224,25 @@ describe("executeRetrievalPipeline", () => {
     vi.mocked(writeCache).mockResolvedValueOnce(undefined);
   }
 
+  describe("D-P6-7: the token scope reaches every retrieval path as a pre-filter", () => {
+    it("passes scope.nodes to vector, lexical and graph search and keys the cache by scope", async () => {
+      setupFullPipelineMocks();
+
+      await executeRetrievalPipeline(
+        { queryFn, llmProvider },
+        makeRequest({ scopeNodes: ["ap.d01", "ap.d01", "bad node"], userClearance: "INTERNAL", userType: "VIEWER" }),
+      );
+
+      const scope = ["ap.d01"]; // de-duplicated, malformed nodes dropped (fail closed)
+      expect(vectorSearch).toHaveBeenCalledTimes(2);
+      for (const call of vi.mocked(vectorSearch).mock.calls) expect(call[5]).toEqual(scope);
+      expect(vi.mocked(lexicalSearch).mock.calls[0][5]).toEqual(scope);
+      expect(vi.mocked(graphContextLookup).mock.calls[0][5]).toEqual(scope);
+      expect(buildAccessSignature).toHaveBeenCalledWith("INTERNAL", "VIEWER", scope);
+      expect(vi.mocked(filterChunksByAccess).mock.calls[0][5]).toEqual(scope);
+    });
+  });
+
   describe("TC-INT-01: Full 10-step pipeline with mocked dependencies", () => {
     it("executes all pipeline steps and returns structured result", async () => {
       setupFullPipelineMocks();
@@ -1089,6 +1108,7 @@ describe("executeRetrievalPipeline", () => {
         "case 424",
         20,
         expect.any(Object),
+        [], // no token scope: reference documents only (D-P6-7)
       );
       expect(vectorSearch).toHaveBeenCalledWith(
         { queryFn, llmProvider },
@@ -1096,6 +1116,7 @@ describe("executeRetrievalPipeline", () => {
         "case 773",
         20,
         expect.any(Object),
+        [], // no token scope: reference documents only (D-P6-7)
       );
       expect(generateAnswer).toHaveBeenCalledWith(
         llmProvider,

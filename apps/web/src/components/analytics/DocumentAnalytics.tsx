@@ -51,7 +51,7 @@ function mimeLabel(mime: string): string {
 export function DocumentAnalytics({ workspaceId }: { workspaceId: string }) {
   const { data, isLoading, error } = useQuery({
     queryKey: ["analytics", workspaceId],
-    queryFn: () => apiFetch<Analytics>(`/api/v1/workspaces/${workspaceId}/analytics`),
+    queryFn: () => apiFetch<Analytics>(`/api/knowledge/v1/workspaces/${workspaceId}/analytics`),
     enabled: !!workspaceId,
   });
 

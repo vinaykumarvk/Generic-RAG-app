@@ -10,6 +10,8 @@ import { send400, send404, sendError } from "@puda/api-core";
 import { logError } from "@puda/api-core";
 import type { QueryFn, GetClientFn, LlmProvider } from "@puda/api-core";
 import { executeRetrievalPipeline } from "../retrieval/pipeline";
+import { clearanceOf } from "../scope/clearance";
+import { scopeNodesOf } from "../scope/document-scope";
 
 export interface RagRouteDeps {
   queryFn: QueryFn;
@@ -99,7 +101,8 @@ export function createRagRoutes(app: FastifyInstance, deps: RagRouteDeps) {
             skipCache: skip_cache || regenerate || false,
             regenerate: regenerate || false,
             skipUserMessage: regenerate || false,
-            userClearance: (request.authUser as { sensitivityClearance?: string })?.sensitivityClearance || "INTERNAL",
+            userClearance: clearanceOf(request),
+            scopeNodes: scopeNodesOf(request),
             userType: request.authUser!.userType,
             filters: filters ? {
               categories: filters.categories,
@@ -193,7 +196,8 @@ export function createRagRoutes(app: FastifyInstance, deps: RagRouteDeps) {
             userId: request.authUser!.userId,
             preset: (preset || "balanced") as "concise" | "balanced" | "detailed",
             mode: (mode || "hybrid") as "hybrid" | "vector_only" | "metadata_only" | "graph_only" | "wiki_only",
-            userClearance: (request.authUser as { sensitivityClearance?: string })?.sensitivityClearance || "INTERNAL",
+            userClearance: clearanceOf(request),
+            scopeNodes: scopeNodesOf(request),
             userType: request.authUser!.userType,
             filters: filters as PipelineFilters | undefined,
           },

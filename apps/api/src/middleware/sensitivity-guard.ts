@@ -4,6 +4,7 @@
  */
 
 import type { QueryFn } from "@puda/api-core";
+import { documentScopeClause, normalizeScopeNodes } from "../scope/document-scope";
 
 /** Sensitivity levels ordered from least to most restrictive */
 const SENSITIVITY_ORDER: Record<string, number> = {
@@ -27,20 +28,24 @@ export async function checkDocumentAccess(
   documentId: string,
   userClearance: string,
   userType: string,
+  /** The token's scope.nodes (D-P6-7): an out-of-scope case document does not exist for this caller. */
+  scopeNodes: readonly string[] = [],
 ): Promise<SensitivityCheckResult> {
-  // ADMIN users have full access
-  if (userType === "ADMIN") {
-    return { allowed: true };
-  }
-
-  // Get document sensitivity
+  // Get document sensitivity (split-corpus scope applies to every role, admins included)
+  const docParams: unknown[] = [documentId];
+  const scope = documentScopeClause("", scopeNodes, docParams);
   const docResult = await queryFn(
-    "SELECT sensitivity_level, org_unit_id FROM document WHERE document_id = $1 AND status != 'DELETED'",
-    [documentId]
+    `SELECT sensitivity_level, org_unit_id FROM document WHERE document_id = $1 AND status != 'DELETED' AND ${scope}`,
+    docParams
   );
 
   if (docResult.rows.length === 0) {
     return { allowed: false, reason: "document_not_found" };
+  }
+
+  // ADMIN users have full sensitivity access
+  if (userType === "ADMIN") {
+    return { allowed: true };
   }
 
   const doc = docResult.rows[0];
@@ -79,21 +84,25 @@ export async function filterChunksByAccess(
   userId: string,
   userClearance: string,
   userType: string,
+  /** The token's scope.nodes (D-P6-7). Retrieval already pre-filters by scope; this re-states it for any other caller. */
+  scopeNodes: readonly string[] = [],
 ): Promise<string[]> {
   if (chunkIds.length === 0) return [];
 
-  // ADMIN sees everything
+  // ADMIN sees every sensitivity level (scope is enforced by the retrieval pre-filter for admins too)
   if (userType === "ADMIN") return chunkIds;
 
   const userLevel = SENSITIVITY_ORDER[userClearance] ?? 1;
 
   // Get document sensitivity for all chunks in a single query
+  const chunkParams: unknown[] = [chunkIds];
+  const scope = documentScopeClause("d", scopeNodes, chunkParams);
   const result = await queryFn(
     `SELECT c.chunk_id, d.sensitivity_level, d.document_id
      FROM chunk c
      JOIN document d ON d.document_id = c.document_id
-     WHERE c.chunk_id = ANY($1) AND d.status != 'DELETED'`,
-    [chunkIds]
+     WHERE c.chunk_id = ANY($1) AND d.status != 'DELETED' AND ${scope}`,
+    chunkParams
   );
 
   // Get explicit grants for this user
@@ -126,7 +135,10 @@ export async function filterChunksByAccess(
 export function buildAccessSignature(
   userClearance: string,
   userType: string,
+  /** The token's scope.nodes (D-P6-7): answers built from case documents are only reused inside the same scope. */
+  scopeNodes?: readonly string[],
 ): string {
-  if (userType === "ADMIN") return "admin";
-  return `clearance:${userClearance}`;
+  const base = userType === "ADMIN" ? "admin" : `clearance:${userClearance}`;
+  if (scopeNodes === undefined) return base;
+  return `${base}|scope:${normalizeScopeNodes(scopeNodes).sort().join(",")}`;
 }

@@ -2,9 +2,8 @@ import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiFetch, apiDelete } from "@/lib/api";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
-import { CreateUserForm } from "./CreateUserForm";
 import { EditUserModal } from "./EditUserModal";
-import { Users, Plus, Shield, UserX, Pencil } from "lucide-react";
+import { Users, Shield, UserX, Pencil } from "lucide-react";
 
 interface User {
   user_id: string;
@@ -17,18 +16,17 @@ interface User {
 }
 
 export function UserManagement() {
-  const [showCreate, setShowCreate] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<User | null>(null);
   const [editTarget, setEditTarget] = useState<User | null>(null);
   const qc = useQueryClient();
 
   const { data, isLoading } = useQuery({
     queryKey: ["admin-users"],
-    queryFn: () => apiFetch<{ users: User[] }>("/api/v1/users"),
+    queryFn: () => apiFetch<{ users: User[] }>("/api/knowledge/v1/users"),
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (userId: string) => apiDelete(`/api/v1/users/${userId}`),
+    mutationFn: (userId: string) => apiDelete(`/api/knowledge/v1/users/${userId}`),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["admin-users"] });
       setDeleteTarget(null);
@@ -52,25 +50,10 @@ export function UserManagement() {
           <Users size={20} aria-hidden="true" />
           User Management
         </h3>
-        <button
-          type="button"
-          onClick={() => setShowCreate(true)}
-          className="btn-primary w-full justify-center sm:w-auto"
-        >
-          <Plus size={14} aria-hidden="true" />
-          Create User
-        </button>
+        <p className="text-sm text-text-secondary">
+          Users sign in with their platform account; a profile appears here after their first visit.
+        </p>
       </div>
-
-      {showCreate && (
-        <CreateUserForm
-          onSuccess={() => {
-            setShowCreate(false);
-            qc.invalidateQueries({ queryKey: ["admin-users"] });
-          }}
-          onCancel={() => setShowCreate(false)}
-        />
-      )}
 
       {users.length === 0 ? (
         <p className="text-center py-8 text-text-secondary">No users found</p>

@@ -6,6 +6,8 @@
 import { FastifyInstance } from "fastify";
 import { sendError } from "@puda/api-core";
 import type { QueryFn } from "@puda/api-core";
+import { recordAuditLog } from "../events/outbox";
+import { auditContextOf } from "../events/request-context";
 
 export function createAuditRoutes(app: FastifyInstance, deps: { queryFn: QueryFn }) {
   const { queryFn } = deps;
@@ -99,10 +101,11 @@ export function createAuditRoutes(app: FastifyInstance, deps: { queryFn: QueryFn
       );
 
       // Log export event
-      await queryFn(
-        `INSERT INTO audit_log (user_id, action, resource_type, resource_id, details, event_subtype)
-         VALUES ($1, 'audit.export', 'audit_log', NULL, $2, 'EXPORT')`,
-        [request.authUser!.userId, JSON.stringify({ format, count: result.rows.length })]
+      await recordAuditLog(
+        { query: queryFn },
+        { userId: request.authUser!.userId, action: "audit.export", resourceType: "audit_log", resourceId: null,
+          details: { format, count: result.rows.length }, eventSubtype: "EXPORT" },
+        auditContextOf(request),
       );
 
       if (format === "csv") {

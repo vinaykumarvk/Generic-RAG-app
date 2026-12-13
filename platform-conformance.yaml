@@ -1,0 +1,102 @@
+# Platform conformance kit manifest for Knowledge (ADR-006 Phase 6; contract: policing-apps
+# docs/spec/pipeline-adr006-p6/checks/kit-contract.md section 2). The kit builds nothing: it runs the image named by
+# SERVICE_IMAGE (built from ./Dockerfile.api) against a throwaway pgvector database, in test mode, and checks it
+# black-box. Every credential below is a throwaway test value for a container that lives only for one kit run.
+kit_manifest: 1
+service: knowledge
+audience: knowledge
+tenant: ap
+kit_host: kit
+base_url: http://127.0.0.1:${KIT_SERVICE_PORT}
+# The API serves /api/v1/... (the platform edge maps /api/knowledge/ onto /api/); credential probes try every prefix.
+api_prefixes: ["/api/v1", "", "/api"]
+
+setup:
+  # KIT_PG_BIND: 127.0.0.1 locally (Docker Desktop reaches it through host-gateway); CI on Linux sets 0.0.0.0.
+  command: >-
+    docker run -d --name kb-db-${KIT_RUN_ID}
+    -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=test-kit-pg -e POSTGRES_DB=knowledge
+    -p $${KIT_PG_BIND:-127.0.0.1}:${KIT_DB_PORT}:5432 pgvector/pgvector:pg16 >/dev/null &&
+    for i in $(seq 1 90); do
+    docker exec kb-db-${KIT_RUN_ID} psql -U postgres -d knowledge -h 127.0.0.1 -tAc 'select 1' >/dev/null 2>&1 && break; sleep 1;
+    done && sleep 2 &&
+    docker exec kb-db-${KIT_RUN_ID} psql -U postgres -d knowledge -h 127.0.0.1 -tAc 'select 1' >/dev/null
+
+start:
+  command: >-
+    docker run -d --rm --name kb-${KIT_RUN_ID} --add-host=kit:host-gateway
+    -p 127.0.0.1:${KIT_SERVICE_PORT}:8080 -e PORT=8080
+    -e DATABASE_URL -e NODE_ENV -e RATE_LIMIT_MAX -e SKIP_BOOTSTRAP_PROVIDERS -e STORAGE_PROVIDER
+    -e PLATFORM_TOKEN_JWKS_URL -e PLATFORM_TOKEN_ISSUER -e PLATFORM_TOKEN_AUDIENCE
+    -e PUBSUB_EMULATOR_HOST -e PUBSUB_PROJECT_ID -e EVENT_TRANSPORT
+    -e OTEL_EXPORTER_OTLP_ENDPOINT -e OTEL_TRACES_EXPORTER -e OTEL_BSP_SCHEDULE_DELAY
+    ${SERVICE_IMAGE} >/dev/null
+  stop_command: docker rm -f kb-${KIT_RUN_ID} >/dev/null 2>&1 || true
+  env:
+    DATABASE_URL: postgres://postgres:test-kit-pg@kit:${KIT_DB_PORT}/knowledge
+    NODE_ENV: test
+    RATE_LIMIT_MAX: "10000"
+    SKIP_BOOTSTRAP_PROVIDERS: "true"
+    STORAGE_PROVIDER: local
+  timeout_seconds: 180
+
+# The scope fixture (apps/api/src/conformance/seed.ts), written through the API's own code inside the running container.
+seed:
+  command: docker exec kb-${KIT_RUN_ID} node apps/api/dist/conformance/seed.js
+
+teardown:
+  command: docker rm -f kb-${KIT_RUN_ID} kb-db-${KIT_RUN_ID} >/dev/null 2>&1 || true
+
+database:
+  url_env: DATABASE_URL
+  url: postgres://postgres:test-kit-pg@127.0.0.1:${KIT_DB_PORT}/knowledge
+  stop_command: docker stop -t 1 kb-db-${KIT_RUN_ID} >/dev/null
+  start_command: docker start kb-db-${KIT_RUN_ID} >/dev/null
+
+token: { roles: [viewer], nodes: [ap.d01.s011] }
+admin_roles: [admin]
+probe: { method: GET, path: /api/v1/users/me }
+
+# Reference documents (…a1, …a2) are visible to every officer; case documents only inside the token's scope (OD-2).
+scope:
+  request: { method: GET, path: "/api/v1/workspaces/6b1d0000-0000-4000-8000-000000000001/documents?limit=100" }
+  ids: "documents[].document_id"
+  node_field: "documents[].node_path"
+  cases:
+    - name: station
+      roles: [viewer]
+      nodes: [ap.d01.s011]
+      expect_ids: [6b1d0000-0000-4000-8000-0000000000a1, 6b1d0000-0000-4000-8000-0000000000a2, 6b1d0000-0000-4000-8000-0000000000b1]
+    - name: district
+      roles: [viewer]
+      nodes: [ap.d01]
+      expect_ids: [6b1d0000-0000-4000-8000-0000000000a1, 6b1d0000-0000-4000-8000-0000000000a2, 6b1d0000-0000-4000-8000-0000000000b1, 6b1d0000-0000-4000-8000-0000000000b2]
+    - name: state
+      roles: [viewer]
+      nodes: [ap]
+      expect_ids: [6b1d0000-0000-4000-8000-0000000000a1, 6b1d0000-0000-4000-8000-0000000000a2, 6b1d0000-0000-4000-8000-0000000000b1, 6b1d0000-0000-4000-8000-0000000000b2, 6b1d0000-0000-4000-8000-0000000000b3, 6b1d0000-0000-4000-8000-0000000000b4]
+    - name: other
+      roles: [viewer]
+      nodes: [ap.d09]
+      expect_ids: [6b1d0000-0000-4000-8000-0000000000a1, 6b1d0000-0000-4000-8000-0000000000a2]
+
+audit:
+  action:
+    method: POST
+    path: /api/v1/workspaces
+    body: { name: Kit audit probe, slug: kit-audit-probe }
+    roles: [editor]
+    nodes: [ap.d01.s011]
+  denied:
+    method: POST
+    path: /api/v1/workspaces/6b1d0000-0000-4000-8000-000000000001/members
+    body: { user_id: 6b1d0000-0000-4000-8000-0000000000ff, role: VIEWER }
+    roles: [viewer]
+    nodes: [ap.d09]
+
+events:
+  topics: [audit.event.v1]
+  wait_seconds: 30
+
+static_scan:
+  root: .

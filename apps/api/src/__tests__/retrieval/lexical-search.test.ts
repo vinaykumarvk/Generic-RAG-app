@@ -191,3 +191,24 @@ describe("lexicalSearch", () => {
     });
   });
 });
+
+describe("lexicalSearch split-corpus scope (D-P6-7)", () => {
+  it("pre-filters candidate chunks by the token scope inside the full-text query", async () => {
+    const queryFn = vi.fn().mockResolvedValue({ rows: [], rowCount: 0 });
+
+    await lexicalSearch(queryFn, "ws-1", "test query", 10, { categories: ["policy"] }, ["ap.d01.s011", "tg"]);
+
+    const [sql, params] = queryFn.mock.calls[0];
+    expect(sql).toContain("d.category = ANY($4)");
+    expect(sql).toContain("(d.corpus_class = 'reference' OR d.node_path = ANY($5::text[]) OR d.node_path LIKE ANY($6::text[]))");
+    expect(params[4]).toEqual(["ap.d01.s011", "tg"]);
+    expect(params[5]).toEqual(["ap.d01.s011.%", "tg.%"]);
+    expect(sql.indexOf("d.corpus_class")).toBeLessThan(sql.indexOf("ORDER BY"));
+  });
+
+  it("without a scope returns reference documents only", async () => {
+    const queryFn = vi.fn().mockResolvedValue({ rows: [], rowCount: 0 });
+    await lexicalSearch(queryFn, "ws-1", "test query", 10);
+    expect(queryFn.mock.calls[0][0]).toContain("AND (d.corpus_class = 'reference')");
+  });
+});

@@ -1,7 +1,7 @@
 import { lazy, Suspense } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { useAuth } from "@/hooks/useAuth";
-import { LoginPage } from "@/pages/LoginPage";
+import { signInAgain } from "@/lib/api";
 import { AppLayout } from "@/components/sidebar/AppLayout";
 
 const DashboardPage = lazy(() => import("@/pages/DashboardPage").then((m) => ({ default: m.DashboardPage })));
@@ -34,12 +34,25 @@ export function App() {
     );
   }
 
+  // Sign-in is the platform's (ADR-006 D-P6-6): a 401 has already sent the browser to the platform login; this
+  // notice covers the case where the profile could not be loaded for another reason.
   if (!user) {
     return (
-      <Routes>
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="*" element={<Navigate to="/login" replace />} />
-      </Routes>
+      <main className="min-h-screen flex items-center justify-center p-6">
+        <div className="max-w-md w-full text-center space-y-4">
+          <h1 className="text-xl font-semibold text-text-primary">Sign in through the platform</h1>
+          <p className="text-sm text-text-secondary">
+            Knowledge uses your platform account. Sign in on the platform to continue.
+          </p>
+          <button
+            type="button"
+            onClick={signInAgain}
+            className="min-h-[2.75rem] px-4 rounded-md bg-primary-600 text-white hover:bg-primary-700 active:bg-primary-800"
+          >
+            Sign in
+          </button>
+        </div>
+      </main>
     );
   }
 
@@ -61,7 +74,6 @@ export function App() {
         <Route path="/admin/review" element={<Suspense fallback={<PageLoader />}><AdminPage /></Suspense>} />
         <Route path="/admin/feedback" element={<Suspense fallback={<PageLoader />}><FeedbackDashboardPage /></Suspense>} />
       </Route>
-      <Route path="/login" element={<Navigate to="/" replace />} />
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   );

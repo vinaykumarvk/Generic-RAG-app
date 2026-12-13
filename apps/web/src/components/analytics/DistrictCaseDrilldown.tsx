@@ -176,7 +176,7 @@ export function DistrictCaseDrilldown({ workspaceId, queryString }: { workspaceI
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["district-cases", workspaceId, casesQueryString],
-    queryFn: () => apiFetch<CasesResponse>(`/api/v1/workspaces/${workspaceId}/district/cases?${casesQueryString}`),
+    queryFn: () => apiFetch<CasesResponse>(`/api/knowledge/v1/workspaces/${workspaceId}/district/cases?${casesQueryString}`),
     enabled: Boolean(workspaceId && hasRequestedCases),
   });
 
@@ -184,7 +184,7 @@ export function DistrictCaseDrilldown({ workspaceId, queryString }: { workspaceI
 
   const detailQuery = useQuery({
     queryKey: ["district-case-detail", workspaceId, effectiveCaseId],
-    queryFn: () => apiFetch<DistrictCaseDetailResponse>(`/api/v1/workspaces/${workspaceId}/district/cases/${effectiveCaseId}`),
+    queryFn: () => apiFetch<DistrictCaseDetailResponse>(`/api/knowledge/v1/workspaces/${workspaceId}/district/cases/${effectiveCaseId}`),
     enabled: Boolean(workspaceId && effectiveCaseId),
     refetchInterval: (query) => {
       const detail = query.state.data as DistrictCaseDetailResponse | undefined;
@@ -194,7 +194,7 @@ export function DistrictCaseDrilldown({ workspaceId, queryString }: { workspaceI
   });
 
   const fetchJudgmentMutation = useMutation({
-    mutationFn: (caseId: string) => apiPost<FetchJudgmentResponse>(`/api/v1/workspaces/${workspaceId}/district/cases/${caseId}/fetch-judgment`, {}),
+    mutationFn: (caseId: string) => apiPost<FetchJudgmentResponse>(`/api/knowledge/v1/workspaces/${workspaceId}/district/cases/${caseId}/fetch-judgment`, {}),
     onSuccess: (response, caseId) => {
       queryClient.setQueryData<DistrictCaseDetailResponse>(
         ["district-case-detail", workspaceId, caseId],

@@ -123,44 +123,44 @@ export function DocumentDetailPage() {
 
   const { data: doc, isLoading } = useQuery({
     queryKey: ["document-detail", documentId],
-    queryFn: () => apiFetch<DocumentDetail>(`/api/v1/workspaces/${workspaceId}/documents/${documentId}`),
+    queryFn: () => apiFetch<DocumentDetail>(`/api/knowledge/v1/workspaces/${workspaceId}/documents/${documentId}`),
     enabled: !!workspaceId && !!documentId,
   });
 
   const { data: versions } = useQuery({
     queryKey: ["document-versions", documentId],
-    queryFn: () => apiFetch<{ versions: DocumentVersion[] }>(`/api/v1/workspaces/${workspaceId}/documents/${documentId}/versions`),
+    queryFn: () => apiFetch<{ versions: DocumentVersion[] }>(`/api/knowledge/v1/workspaces/${workspaceId}/documents/${documentId}/versions`),
     enabled: !!workspaceId && !!documentId,
   });
 
   const { data: steps, isLoading: isLoadingSteps } = useQuery({
     queryKey: ["document-steps", documentId],
-    queryFn: () => apiFetch<{ steps: IngestionStep[] }>(`/api/v1/workspaces/${workspaceId}/ingestion/${documentId}/history`),
+    queryFn: () => apiFetch<{ steps: IngestionStep[] }>(`/api/knowledge/v1/workspaces/${workspaceId}/ingestion/${documentId}/history`),
     enabled: !!workspaceId && !!documentId,
     retry: false,
   });
 
   const { data: extractedText, isLoading: isLoadingText } = useQuery({
     queryKey: ["document-extracted-text", documentId],
-    queryFn: () => apiFetch<ExtractedTextResponse>(`/api/v1/workspaces/${workspaceId}/documents/${documentId}/extracted-text`),
+    queryFn: () => apiFetch<ExtractedTextResponse>(`/api/knowledge/v1/workspaces/${workspaceId}/documents/${documentId}/extracted-text`),
     enabled: !!workspaceId && !!documentId && activeTab === "text",
   });
 
   const { data: chunksData, isLoading: isLoadingChunks } = useQuery({
     queryKey: ["document-chunks", documentId],
-    queryFn: () => apiFetch<{ chunks: ChunkRecord[] }>(`/api/v1/workspaces/${workspaceId}/documents/${documentId}/chunks`),
+    queryFn: () => apiFetch<{ chunks: ChunkRecord[] }>(`/api/knowledge/v1/workspaces/${workspaceId}/documents/${documentId}/chunks`),
     enabled: !!workspaceId && !!documentId && activeTab === "chunks",
   });
 
   const { data: graphData, isLoading: isLoadingGraph } = useQuery({
     queryKey: ["document-graph", documentId],
-    queryFn: () => apiFetch<GraphResponse>(`/api/v1/workspaces/${workspaceId}/documents/${documentId}/graph`),
+    queryFn: () => apiFetch<GraphResponse>(`/api/knowledge/v1/workspaces/${workspaceId}/documents/${documentId}/graph`),
     enabled: !!workspaceId && !!documentId && activeTab === "graph",
   });
 
   const updateMetaMutation = useMutation({
     mutationFn: (meta: Record<string, string>) =>
-      apiPatch(`/api/v1/workspaces/${workspaceId}/documents/${documentId}`, meta),
+      apiPatch(`/api/knowledge/v1/workspaces/${workspaceId}/documents/${documentId}`, meta),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["document-detail", documentId] });
       setEditingMeta(false);

@@ -18,25 +18,30 @@ export { setLogContext, getLogContext } from "./logging/log-context";
 export type { LogContext } from "./logging/log-context";
 export { redactValue } from "./logging/redact";
 
-// Auth
+// Middleware (platform access token only — ADR-006 D-P6-6)
 export {
-  hashPassword,
-  verifyPassword,
-  getUserRoles,
-  authenticate,
-  createUser,
-} from "./auth/local-auth";
-export type { OidcConfig } from "./auth/types";
-export { createOidcAuth } from "./auth/oidc-auth";
-export type { OidcAuth } from "./auth/oidc-auth";
-export { createLdapAuth } from "./auth/ldap-auth";
-export type { LdapAuth, LdapAuthConfig, LdapAuthResult } from "./auth/ldap-auth";
-
-// Middleware
-export { createAuthMiddleware } from "./middleware/auth-middleware";
-export type { AuthMiddleware, AuthMiddlewareConfig } from "./middleware/auth-middleware";
+  createAuthMiddleware,
+  createPlatformTokenVerifier,
+  platformTokenConfigFromEnv,
+  isAllowedJwksUrl,
+  extractToken,
+  upsertProfile,
+  userTypeFromRoles,
+  clearanceFromRoles,
+  PlatformTokenError,
+  ACCESS_TOKEN_COOKIE,
+  KNOWLEDGE_ROLES,
+} from "./middleware/auth-middleware";
+export type {
+  AuthMiddleware,
+  AuthMiddlewareConfig,
+  PlatformClaims,
+  PlatformTokenConfig,
+  PlatformTokenErrorCode,
+  PlatformTokenVerifier,
+} from "./middleware/auth-middleware";
 export { createAuditLogger } from "./middleware/audit-logger";
-export type { AuditLogger, AuditLoggerConfig } from "./middleware/audit-logger";
+export type { AuditLogger, AuditLoggerConfig, AuditLoggerEvents, AuditRowEvent } from "./middleware/audit-logger";
 export { createIdempotencyMiddleware } from "./middleware/idempotency";
 export { createRoleGuard } from "./middleware/role-guard";
 export type { IdempotencyMiddleware, IdempotencyMiddlewareConfig } from "./middleware/idempotency";
@@ -46,8 +51,6 @@ export { createSlaScheduler } from "./scheduler/sla-scheduler";
 export type { SlaScheduler, SlaSchedulerConfig } from "./scheduler/sla-scheduler";
 
 // Routes
-export { createAuthRoutes } from "./routes/auth-routes";
-export type { AuthRouteDeps } from "./routes/auth-routes";
 export { createAdminRoutes } from "./routes/admin-routes";
 export type { AdminRouteDeps } from "./routes/admin-routes";
 export { createConfigRoutes } from "./routes/config-routes";
@@ -56,8 +59,6 @@ export { createNotificationRoutes } from "./routes/notification-routes";
 export type { NotificationRouteDeps } from "./routes/notification-routes";
 export { createTaskRoutes } from "./routes/task-routes";
 export type { TaskRouteDeps } from "./routes/task-routes";
-export { createOidcRoutes } from "./routes/oidc-routes";
-export type { OidcRouteDeps } from "./routes/oidc-routes";
 export { createConfigGovernanceRoutes } from "./routes/config-governance-routes";
 export type { ConfigGovernanceRouteDeps } from "./routes/config-governance-routes";
 export { createNlQueryRoutes } from "./routes/nl-query-routes";
@@ -91,7 +92,7 @@ export { createApp } from "./app-builder";
 export type { AppBuilderConfig, SwaggerTag } from "./app-builder";
 
 // DB
-export { createPool } from "./db";
+export { createPool, hardenPool } from "./db";
 export type { CreatePoolConfig } from "./db";
 
 // Testing

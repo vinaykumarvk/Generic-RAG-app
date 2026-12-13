@@ -169,7 +169,8 @@ describe("district-analytics-routes", () => {
     queryFn
       .mockResolvedValueOnce({ rows: [{ value: "13", label: "Uttar Pradesh (13)", count: 10 }], rowCount: 1 })
       .mockResolvedValueOnce({ rows: [{ value: "13:24", label: "Lucknow, Uttar Pradesh (13:24)", count: 5 }], rowCount: 1 })
-      .mockResolvedValueOnce({ rows: [{ kind: "section", value: "302", label: "302", count: 7 }], rowCount: 1 });
+      .mockResolvedValueOnce({ rows: [{ kind: "section", value: "302", label: "302", count: 7 }], rowCount: 1 })
+      .mockResolvedValueOnce({ rows: [{ year: 2021 }, { year: 2020 }], rowCount: 2 });
 
     const route = app.findRoute("GET", "/api/v1/workspaces/:wid/district/analytics/filter-options");
     expect(route).toBeDefined();
@@ -179,7 +180,8 @@ describe("district-analytics-routes", () => {
     expect(result.states[0].value).toBe("13");
     expect(result.districts[0].label).toContain("Lucknow");
     expect(result.sections[0].value).toBe("302");
-    expect(queryFn).toHaveBeenCalledTimes(3);
+    expect(result.years).toEqual([2021, 2020]);
+    expect(queryFn).toHaveBeenCalledTimes(4);
   });
 
   it("searches district cases for drilldown", async () => {

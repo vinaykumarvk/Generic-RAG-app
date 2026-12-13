@@ -58,7 +58,7 @@ export function QAHistoryPanel({ workspaceId }: QAHistoryPanelProps) {
     queryKey: ["qa-history", workspaceId],
     queryFn: () =>
       apiFetch<{ conversations: Conversation[] }>(
-        `/api/v1/workspaces/${workspaceId}/conversations`,
+        `/api/knowledge/v1/workspaces/${workspaceId}/conversations`,
       ),
     enabled: !!workspaceId,
   });
@@ -68,7 +68,7 @@ export function QAHistoryPanel({ workspaceId }: QAHistoryPanelProps) {
     queryKey: ["conversation", expandedId],
     queryFn: () =>
       apiFetch<{ messages: Message[] }>(
-        `/api/v1/workspaces/${workspaceId}/conversations/${expandedId}`,
+        `/api/knowledge/v1/workspaces/${workspaceId}/conversations/${expandedId}`,
       ),
     enabled: !!expandedId,
   });

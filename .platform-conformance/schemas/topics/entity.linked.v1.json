@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://puda.local/platform-catalogue/schemas/topics/entity.linked.v1.json",
+  "title": "entity.linked.v1",
+  "description": "Entity Registry asserted or retracted a link between two canonical entities. Payload (envelope.data) of entity.linked.v1; ids and classification fields only, no PII.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "link_id",
+    "link_version",
+    "from_entity_id",
+    "to_entity_id",
+    "link_type",
+    "status",
+    "confidence",
+    "basis_refs"
+  ],
+  "properties": {
+    "link_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "link_version": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "from_entity_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "to_entity_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "link_type": {
+      "type": "string",
+      "enum": [
+        "associate_of",
+        "owns",
+        "uses",
+        "related_to",
+        "same_as_candidate"
+      ]
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "active",
+        "retracted"
+      ]
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "basis_refs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "description": "Pointer to a record owned by another service (id only, D6).",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "service",
+          "record_id"
+        ],
+        "properties": {
+          "service": {
+            "type": "string",
+            "enum": [
+              "ai-gateway",
+              "audit-ledger",
+              "case-fir",
+              "documents-ocr",
+              "dopams",
+              "entity-registry",
+              "evidence",
+              "forensic",
+              "identity-postings",
+              "iqw",
+              "kavach",
+              "knowledge",
+              "notifications",
+              "read-models",
+              "search",
+              "social-media"
+            ]
+          },
+          "record_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "pattern": "^[A-Za-z0-9._:-]+$"
+          }
+        }
+      }
+    }
+  }
+}

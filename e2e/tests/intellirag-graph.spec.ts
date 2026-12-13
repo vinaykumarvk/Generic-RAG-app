@@ -102,35 +102,35 @@ async function seedAuth(page: Page) {
 }
 
 async function installApiMocks(page: Page) {
-  await page.route("**/api/v1/**", async (route) => {
+  await page.route("**/api/knowledge/v1/**", async (route) => {
     const req = route.request();
     const url = new URL(req.url());
     const path = url.pathname;
 
-    if (req.method() === "GET" && path === "/api/v1/users/me") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/users/me") {
       return route.fulfill({ status: 200, json: mockUser });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces") {
       return route.fulfill({ status: 200, json: { workspaces: [mockWorkspace] } });
     }
 
-    if (req.method() === "GET" && path === "/api/v1/workspaces/ws-1") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces/ws-1") {
       return route.fulfill({ status: 200, json: mockWorkspace });
     }
 
     // Graph stats
-    if (req.method() === "GET" && path === "/api/v1/workspaces/ws-1/graph/stats") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces/ws-1/graph/stats") {
       return route.fulfill({ status: 200, json: mockGraphStats });
     }
 
     // Graph nodes
-    if (req.method() === "GET" && path === "/api/v1/workspaces/ws-1/graph/nodes") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces/ws-1/graph/nodes") {
       return route.fulfill({ status: 200, json: mockGraphNodes });
     }
 
     // Graph explore
-    if (req.method() === "GET" && path === "/api/v1/workspaces/ws-1/graph/explore") {
+    if (req.method() === "GET" && path === "/api/knowledge/v1/workspaces/ws-1/graph/explore") {
       return route.fulfill({ status: 200, json: mockGraphExplore });
     }
 
@@ -155,7 +155,7 @@ test.describe("IntelliRAG Knowledge Graph (TC-FR020)", () => {
   });
 
   test("graph explorer page loads with stats (TC-FR020-01)", async ({ page }) => {
-    await page.goto("/workspace/ws-1/graph");
+    await page.goto("/knowledge/workspace/ws-1/graph");
 
     // Heading
     await expect(page.getByRole("heading", { name: /knowledge graph/i })).toBeVisible({ timeout: 10000 });
@@ -165,7 +165,7 @@ test.describe("IntelliRAG Knowledge Graph (TC-FR020)", () => {
   });
 
   test("filter buttons for node types are shown (TC-FR020-02)", async ({ page }) => {
-    await page.goto("/workspace/ws-1/graph");
+    await page.goto("/knowledge/workspace/ws-1/graph");
     await expect(page.getByRole("heading", { name: /knowledge graph/i })).toBeVisible({ timeout: 10000 });
 
     // "All" filter button (selected by default)
@@ -180,7 +180,7 @@ test.describe("IntelliRAG Knowledge Graph (TC-FR020)", () => {
   });
 
   test("graph canvas renders (TC-FR020-03)", async ({ page }) => {
-    await page.goto("/workspace/ws-1/graph");
+    await page.goto("/knowledge/workspace/ws-1/graph");
     await expect(page.getByRole("heading", { name: /knowledge graph/i })).toBeVisible({ timeout: 10000 });
 
     // The GraphCanvas component renders a <canvas> element
@@ -195,7 +195,7 @@ test.describe("IntelliRAG Knowledge Graph (TC-FR020)", () => {
   });
 
   test("node detail panel opens on canvas click (TC-FR020-04)", async ({ page }) => {
-    await page.goto("/workspace/ws-1/graph");
+    await page.goto("/knowledge/workspace/ws-1/graph");
     await expect(page.getByRole("heading", { name: /knowledge graph/i })).toBeVisible({ timeout: 10000 });
 
     // Wait for the canvas to render

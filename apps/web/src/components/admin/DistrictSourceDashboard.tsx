@@ -37,7 +37,7 @@ function hasActiveQueue(rows?: SourcePerformance["queue"]): boolean {
 export function DistrictSourceDashboard({ workspaceId, queryString }: { workspaceId: string; queryString: string }) {
   const { data, isLoading, error } = useQuery({
     queryKey: ["district-source-performance", workspaceId, queryString],
-    queryFn: () => apiFetch<SourcePerformance>(`/api/v1/workspaces/${workspaceId}/district/analytics/source-performance?${queryString}`),
+    queryFn: () => apiFetch<SourcePerformance>(`/api/knowledge/v1/workspaces/${workspaceId}/district/analytics/source-performance?${queryString}`),
     enabled: !!workspaceId,
     refetchInterval: (query) => {
       const payload = query.state.data as SourcePerformance | undefined;

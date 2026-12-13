@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://puda.local/platform-catalogue/schemas/topics/forensic.finding.v1.json",
+  "title": "forensic.finding.v1",
+  "description": "Forensic published a reviewed finding of a forensic case (replaces the dopams-sync.ts HTTP push). Payload (envelope.data) of forensic.finding.v1; ids, case references and classification only — no title, description or entity values (no PII). Consumers needing detail read it from forensic (synchronous read). Re-cut in amendment 1.3.0 to the forensic data model (ai_finding is case-level).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["finding_id", "case_id", "finding_type", "severity", "confidence", "state"],
+  "properties": {
+    "finding_id": { "type": "string", "format": "uuid" },
+    "case_id": { "description": "forensic_case.case_id (owned by forensic).", "type": "string", "format": "uuid" },
+    "case_number": { "type": "string", "maxLength": 64 },
+    "dopams_case_ref": { "description": "forensic_case.dopams_case_ref when the case is linked to a DOPAMS case.", "type": ["string", "null"], "maxLength": 128 },
+    "fir_id": { "description": "cctns.fir.v1 fir_id (owned by case-fir).", "type": "integer", "minimum": 1 },
+    "finding_type": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "severity": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+    "confidence": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+    "state": { "description": "Review state that made the finding publishable.", "type": "string", "enum": ["CONFIRMED", "REVIEWED"] },
+    "evidence_ids": { "type": "array", "uniqueItems": true, "items": { "type": "string", "format": "uuid" } },
+    "entity_ids": { "description": "Canonical entity ids the finding refers to (entity registry, phase 5).", "type": "array", "uniqueItems": true, "items": { "type": "string", "format": "uuid" } }
+  }
+}

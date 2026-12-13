@@ -9,6 +9,7 @@ from .job_poller import run_poller
 from .district.acquisition_worker import run_acquisition_poller
 from .district.batch_worker import run_batch_poller
 from .config import config
+from .telemetry import init_tracing
 from .db import get_pool
 
 logging.basicConfig(
@@ -26,6 +27,8 @@ shutdown_event = threading.Event()
 @app.on_event("startup")
 async def startup():
     logger.info("Starting IntelliRAG worker...")
+    # Continue the API's W3C trace for every ingestion job (D-P6-7); export only when an OTLP endpoint is set.
+    init_tracing()
     for index in range(config.POLLER_THREADS):
         thread_name = f"job-poller-{index + 1}"
         thread = threading.Thread(
